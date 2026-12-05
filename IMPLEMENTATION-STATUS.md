@@ -1,5 +1,19 @@
 # Task Notifier 2.1 candidate — implementation status
 
+## Current identity (2026-12-05 G-remediation)
+
+> 本节由 2026-12-05 整改轮加入，是当前产物的**权威身份**；下文所有历史小节（含 2026-11-21 "Final version/run evidence" 与 2026-11-23/24 P1/G2 记录）均为**日期标记的历史证据**，不描述当前字节。历史矛盾以本节为准。
+
+| 对象 | 值 |
+|---|---|
+| 包 | dsh-task-notifier@2.2.0，protocol 3 |
+| Helper（整改后重建） | 56,320 B，SHA-256 `8834F7F328F8D6121F392CF5F1906DCA664592A2CB961D48015214CD97CBE0B7` |
+| Helper（整改前，test-results/pre-remediation-baseline-7B5F4F74/ 保全） | 56,320 B，`A499408006DCC0A48F05BD176414302A78C573A8F53815B0CF17503AABAD4776` |
+| 构建命令 | `pwsh -File scripts/build-host.ps1`（`npm run build:host` 依赖的 powershell.exe 5.1 在本机缺失 Get-FileHash，原始错误已记录） |
+| 整改内容 | T01 Mute 重试协作修复；T03 受管 owner fail-closed；T04 diagnostics DTO；T02/T05 方案 B（原生 open 门控）——详见 docs/FINAL-REMEDIATION-REPORT.md |
+
+历史小节中与当前不符的陈述（Helper EA08…/未重编等）保留原文，不回写。
+
 ## Scope and authority
 
 This checkpoint replaces the obsolete 2026-11-18 integration TODOs. It describes the independent `dsh-task-notifier-v2.1-candidate` source, whose manifest currently declares 2.2.0. The existing installed plugin and running Helper have not been replaced by this candidate work. No active-profile edits, automatic publication, broad process termination, or deployment are authorized by a candidate test result.

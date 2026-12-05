@@ -38,7 +38,7 @@ Windows Desktop 通知插件，提供三种通知事件：`chat.completed`（回
 
 新记录以 created 开始；queued 需要成功写入 Queue 的证据。shown 需要匹配通知、Native 实例与真实绘制回执。进程启动、就绪、入队或窗口存在都不能代替 paint。关闭后保留已验证绘制事实；卡片显示不证明用户看见或读过。
 
-`app-woken` 只确认目标应用窗口被恢复并前置。`navigation-submitted` 确认持有有效 attempt/lease 的 Client 已同步提交官方 `uiWorkspace.openSession` 调用；不证明 Session 历史或内容已加载。本版不报告 CONTENT_LOADED。没有可用 Desktop relay、目标不是已知 live Session、过期或结果未知时，返回对应失败/未知结果；不会伪造会话加载成功。
+`app-woken` 与 `navigation-submitted` 是为本协议定义的回执状态。**当前版本没有可信的 Profile-窗口绑定来源，因此原生卡片不提供点击打开/导航入口**：open 按钮在无可信绑定时禁用（`OpenAvailable` 门控），点击卡片不会发出导航请求，也不会伪造已唤醒事实。会话跳转请使用设置页通知历史中的「打开会话」（直接调用官方 `uiWorkspace.openSession`，不经过原生窗口信任）。若未来平台提供可信绑定，原生入口将随同一门控自动恢复。
 
 Protocol 3 的点击以 `attemptId`、实例和统一 deadline 关联。导航先 offer，再 claim，未 claim 的 offer 可释放/过期重派；claim 是不可逆提交栅栏，丢失响应会成为 `submission-unknown`，不自动重派以免重复导航。Client 的 Desktop 能力检查不是对同一 owner 内所有调用者的强身份认证。
 
@@ -71,7 +71,7 @@ Supervisor 以包内 metadata 为信任起点，核对 SHA-256、字节数、PE/
 - JS 日志按约 256 KiB 轮转至一个 previous；写失败以内存诊断保留。状态 API 当前只投影有限状态，不等于完整诊断中心。
 - 当前轻量维护仅轮扫已知目录、清理至少 24 小时的特定 .tmp-* 残留，每次有扫描预算。它不删除活动 KV、WAV、历史或 Helper。
 - 原生诊断日志按 256 KiB 轮转。拒绝项按数量、总字节和年龄清扫。回执和事件保留至少 30 秒供活动交付结算，随后按配额和年龄清扫。锁定项会在后续清扫重试。旧 Helper 版本留待确认所有使用方退出后维护。
-- 窗口识别模糊时拒绝猜测；托盘、系统勿扰范围、主显示器之外的布局、混合 DPI、睡眠恢复和完整 Desktop 点击导航仍需真实桌面验收。Windows 之外不提供相同原生能力。
+- 窗口识别模糊时拒绝猜测；托盘、系统勿扰范围、主显示器之外的布局、混合 DPI、睡眠恢复仍需真实桌面验收。原生卡片点击打开因无可信 Profile-窗口绑定而禁用（见「显示、唤醒与导航」）；设置页历史的「打开会话」是当前唯一会话导航入口。Windows 之外不提供相同原生能力。
 
 ## 音频与许可证
 
