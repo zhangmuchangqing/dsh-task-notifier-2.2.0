@@ -1,0 +1,24 @@
+{
+    "schemaVersion":  1,
+    "pluginVersion":  "2.2.0",
+    "helperVersion":  "2.2.0",
+    "protocol":  {
+                     "min":  3,
+                     "max":  3
+                 },
+    "platform":  "win32",
+    "architecture":  "anycpu",
+    "executable":  "dsh-notifier-host.exe",
+    "sha256":  "A499408006DCC0A48F05BD176414302A78C573A8F53815B0CF17503AABAD4776",
+    "size":  56320,
+    "provenance":  {
+                       "schemaVersion":  1,
+                       "trust":  "file-hash-only",
+                       "sources":  {
+                                       "host/NotifierHost.cs":  "807AABC2CDF62BDAB7A3473FD91F747B95F1459FB20C24CF6070135F68A699F4",
+                                       "host/WindowProbe.cs":  "B3D3F1DF8FC13D65810D8D8BD7D976FCCAD5A5081A773875B1DF142E377E0613",
+                                       "scripts/build-host.ps1":  "80778E8F85B85D60CA63CEA98C36E51AEC04C41A5F3883867FB959141202D323"
+                                   },
+                       "toolchain":  "csc 14.8.10001.0 (.NET Framework 4.x, AnyCPU Winexe)"
+                   }
+}

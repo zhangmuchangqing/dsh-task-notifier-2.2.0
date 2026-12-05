@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const root = join(import.meta.dirname, '..');
+const probe = readFileSync(join(root, 'host', 'WindowProbe.cs'), 'utf8');
+const host = readFileSync(join(root, 'host', 'NotifierHost.cs'), 'utf8');
+
+test('G5-E policy is strict and complete tuple based', () => {
+  assert.match(probe, /class WindowTrustPolicy/);
+  assert.match(probe, /expected\.ExpectedStartTime <= 0/);
+  assert.match(probe, /String\.IsNullOrEmpty\(expected\.UserIdentity\)/);
+  assert.match(probe, /HasCompleteTuple\(WindowBindingData binding\)/);
+  assert.match(probe, /CanAuthorizeDangerousAction\(\)/);
+});
+
+test('G5-E DshWindow dangerous probes fail closed without trusted binding', () => {
+  assert.match(probe, /public static IntPtr Find\(\)[\s\S]*?if \(!CanAuthorizeDangerousAction\(\)\) return IntPtr\.Zero/);
+  assert.match(probe, /public static FocusOperation FocusAsync[\s\S]*?FocusOperation\.Blocked\(completed, "window-binding-untrusted"\)/);
+  assert.match(probe, /internal static FocusOperation Blocked/);
+});
+
+test('G5-E RaiseOpen rejects before focus or navigation', () => {
+  assert.match(host, /public void RaiseOpen\(Card card\)[\s\S]*?if \(!DshWindow\.CanAuthorizeDangerousAction\(\)\)/);
+  const raiseOpen = host.slice(host.indexOf('public void RaiseOpen(Card card)'));
+  const guard = raiseOpen.indexOf('if (!DshWindow.CanAuthorizeDangerousAction())');
+  const focus = raiseOpen.indexOf('DshWindow.FocusAsync');
+  assert.ok(guard >= 0 && focus > guard, 'policy guard must precede FocusAsync');
+  assert.match(raiseOpen.slice(guard, focus), /window-binding-untrusted/);
+});
+
+test('G5-E explicit TargetPid is not itself a trust source', () => {
+  assert.match(probe, /process names cannot prove profile, session, creation-time or user/);
+  assert.match(probe, /get \{ return WindowTrustPolicy\.IsTrusted\(null, null\); \}/);
+});

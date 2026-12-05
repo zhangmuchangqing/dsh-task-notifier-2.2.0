@@ -1,0 +1,331 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.IO;
+using System.Text;
+
+namespace DshNotify
+{
+    // A PID (even with a process name) is not a profile/session binding.  The
+    // native host currently has no trusted source for this tuple, so policy must
+    // reject incomplete or caller-asserted identity data.
+    internal sealed class WindowBindingData
+    {
+        public string ProfileId = "";
+        public string SessionId = "";
+        public int ExpectedPid = 0;
+        public long ExpectedStartTime = 0;
+        public string UserIdentity = "";
+    }
+
+    internal sealed class WindowObservation
+    {
+        public string ProfileId = "";
+        public string SessionId = "";
+        public int Pid = 0;
+        public long StartTime = 0;
+        public string UserIdentity = "";
+    }
+
+    internal enum WindowBindingDecision
+    {
+        Blocked,
+        Trusted
+    }
+
+    // Pure, side-effect-free policy seam.  It is deliberately strict: every
+    // identity dimension must be present in both records and match exactly.
+    internal static class WindowTrustPolicy
+    {
+        public static WindowBindingDecision Evaluate(WindowBindingData expected, WindowObservation observed)
+        {
+            if (expected == null || observed == null) return WindowBindingDecision.Blocked;
+            if (String.IsNullOrEmpty(expected.ProfileId) || String.IsNullOrEmpty(expected.SessionId)
+                || expected.ExpectedPid <= 0 || expected.ExpectedStartTime <= 0
+                || String.IsNullOrEmpty(expected.UserIdentity)) return WindowBindingDecision.Blocked;
+            if (String.IsNullOrEmpty(observed.ProfileId) || String.IsNullOrEmpty(observed.SessionId)
+                || observed.Pid <= 0 || observed.StartTime <= 0
+                || String.IsNullOrEmpty(observed.UserIdentity)) return WindowBindingDecision.Blocked;
+            if (!String.Equals(expected.ProfileId, observed.ProfileId, StringComparison.Ordinal)
+                || !String.Equals(expected.SessionId, observed.SessionId, StringComparison.Ordinal)
+                || expected.ExpectedPid != observed.Pid
+                || expected.ExpectedStartTime != observed.StartTime
+                || !String.Equals(expected.UserIdentity, observed.UserIdentity, StringComparison.Ordinal))
+                return WindowBindingDecision.Blocked;
+            return WindowBindingDecision.Trusted;
+        }
+
+        public static bool IsTrusted(WindowBindingData expected, WindowObservation observed)
+        {
+            return Evaluate(expected, observed) == WindowBindingDecision.Trusted;
+        }
+
+        public static bool HasCompleteTuple(WindowBindingData binding)
+        {
+            return binding != null && !String.IsNullOrEmpty(binding.ProfileId)
+                && !String.IsNullOrEmpty(binding.SessionId) && binding.ExpectedPid > 0
+                && binding.ExpectedStartTime > 0 && !String.IsNullOrEmpty(binding.UserIdentity);
+        }
+    }
+
+    // Native image-name queries are intentionally not used as authorization:
+    // process names cannot prove profile, session, creation-time or user.
+    internal sealed class WindowSnapshot
+    {
+        public IntPtr Hwnd;
+        public bool Foreground;
+        public bool Visible;
+        public bool Minimized;
+        public bool Known;
+        public int Candidates;
+        public long SampleMs;
+        public long At;
+        public string Mode { get { return !Known ? "unknown" : Minimized ? "minimized" : !Visible ? "hidden" : Foreground ? "foreground" : "background"; } }
+    }
+
+    internal static class DshWindow
+    {
+        public static string ProcessName = "DeepSeek Harness";
+        public static int TargetPid;
+
+        // No host-side source currently supplies an authenticated Profile/session/PID/
+        // start-time/user tuple. Do not infer one from configuration, process names or HWNDs.
+        // Passing absent records through the pure policy deliberately keeps every action closed.
+        public static bool HasTrustedBinding
+        {
+            get { return WindowTrustPolicy.IsTrusted(null, null); }
+        }
+
+        public static bool CanAuthorizeDangerousAction()
+        {
+            return HasTrustedBinding;
+        }
+        private static WindowSnapshot last;
+        private static string lastIdentity;
+        private sealed class NameEntry { public string Name; public long At; }
+        private static readonly Dictionary<uint, NameEntry> names = new Dictionary<uint, NameEntry>();
+
+        [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool QueryFullProcessImageNameW(IntPtr process, uint flags, StringBuilder name, ref uint size);
+        [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr h, StringBuilder name, int size);
+        [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
+        [DllImport("user32.dll", SetLastError = true)] public static extern bool ShowWindowAsync(IntPtr h, int cmd);
+        [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
+        [DllImport("shell32.dll")] static extern int SHQueryUserNotificationState(out int state);
+        [DllImport("gdi32.dll")] static extern int GetDeviceCaps(IntPtr hdc, int index);
+        [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr hwnd);
+        [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr hwnd, IntPtr hdc);
+
+        /// <summary>System DPI scale read from the screen device caps, without a Graphics context.</summary>
+        public static double UiScale()
+        {
+            try
+            {
+                IntPtr screen = GetDC(IntPtr.Zero);
+                if (screen == IntPtr.Zero) return 1.0;
+                try
+                {
+                    int dpi = GetDeviceCaps(screen, 88); // LOGPIXELSX
+                    if (dpi <= 0) return 1.0;
+                    double scale = dpi / 96.0;
+                    return scale <= 0 || scale > 4 ? 1.0 : scale;
+                }
+                finally { ReleaseDC(IntPtr.Zero, screen); }
+            }
+            catch { return 1.0; }
+        }
+
+        private static bool Matches(uint pid, long now)
+        {
+            if (pid == 0) return false;
+            if (TargetPid > 0) return pid == (uint)TargetPid;
+            NameEntry entry;
+            if (!names.TryGetValue(pid, out entry) || now - entry.At > 1000)
+            {
+                entry = new NameEntry { At = now, Name = "" };
+                IntPtr p = OpenProcess(0x1000, false, pid);
+                if (p != IntPtr.Zero)
+                {
+                    try
+                    {
+                        var buf = new StringBuilder(2048); uint count = (uint)buf.Capacity;
+                        if (QueryFullProcessImageNameW(p, 0, buf, ref count)) entry.Name = Path.GetFileNameWithoutExtension(buf.ToString());
+                    }
+                    finally { CloseHandle(p); }
+                }
+                names[pid] = entry;
+            }
+            return string.Equals(entry.Name, ProcessName, StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static WindowSnapshot Sample(bool force = false)
+        {
+            long now = Native.Now();
+            string identity = ProcessName + ":" + TargetPid;
+            if (!force && last != null && lastIdentity == identity && now - last.At < 500) return last;
+            if (names.Count > 512) names.Clear();
+            var snapshot = new WindowSnapshot { At = now };
+            IntPtr fg = Native.GetForegroundWindow(); uint fgPid;
+            Native.GetWindowThreadProcessId(fg, out fgPid);
+            snapshot.Foreground = Matches(fgPid, now);
+            long bestArea = -1;
+            Native.EnumWindows(delegate(IntPtr h, IntPtr unused)
+            {
+                uint pid; Native.GetWindowThreadProcessId(h, out pid);
+                if (!Matches(pid, now)) return true;
+                if (Native.GetWindowTextLengthW(h) <= 0) return true;
+                var cls = new StringBuilder(128); GetClassNameW(h, cls, cls.Capacity);
+                if (TargetPid <= 0 && cls.ToString() != "Chrome_WidgetWin_1") return true;
+                Native.RECT rect;
+                if (!Native.GetWindowRect(h, out rect)) return true;
+                long width = Math.Max(0, rect.R - rect.L), height = Math.Max(0, rect.B - rect.T);
+                // Windows reports the iconic thumbnail rectangle for minimized windows (often
+                // only ~150x26 px). It is still a valid, identifiable DSH window and means
+                // background, not unknown; only apply normal geometry bounds to restored windows.
+                bool minimized = Native.IsIconic(h);
+                if (width < 120 || (!minimized && height < 40)) return true;
+                snapshot.Candidates++;
+                long area = width * height;
+                if (area > bestArea) { bestArea = area; snapshot.Hwnd = h; }
+                return true;
+            }, IntPtr.Zero);
+            // Multiple main windows cannot be safely attributed to this profile.
+            snapshot.Known = snapshot.Hwnd != IntPtr.Zero && snapshot.Candidates == 1;
+            if (snapshot.Known)
+            {
+                snapshot.Visible = Native.IsWindowVisible(snapshot.Hwnd);
+                snapshot.Minimized = Native.IsIconic(snapshot.Hwnd);
+            }
+            // A hidden native window does NOT prove the shell put it in the tray.
+            snapshot.SampleMs = Native.Now() - now;
+            last = snapshot; lastIdentity = identity;
+            return snapshot;
+        }
+
+        public static IntPtr Find()
+        {
+            if (!CanAuthorizeDangerousAction()) return IntPtr.Zero;
+            return Sample().Hwnd;
+        }
+        public static bool IsForeground() { return Sample().Foreground; }
+        public static bool IsHiddenToTray() { var s = Sample(); return s.Known && !s.Visible && !s.Minimized; }
+        public static int CountCandidates() { return Sample().Candidates; }
+        public static int NotificationState()
+        {
+            int state;
+            return SHQueryUserNotificationState(out state) == 0 ? state : 0;
+        }
+        public static string LastFocusDiagnostic = "";
+
+        /// <summary>Called and cancelled on the owning WinForms UI thread. No sleep,
+        /// nested message pump or background WinForms access is performed.</summary>
+        public sealed class FocusOperation : IDisposable
+        {
+            private readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
+            private Action<bool, string> completed;
+            private readonly long deadline;
+            private IntPtr target;
+            private uint targetPid;
+            private bool started;
+            private readonly bool blocked;
+            public bool IsCompleted { get; private set; }
+            public string Reason { get; private set; }
+
+            internal FocusOperation(Action<bool, string> callback, int timeoutMs, bool blocked = false)
+            {
+                if (callback == null) throw new ArgumentNullException("callback");
+                completed = callback;
+                this.blocked = blocked;
+                deadline = Native.Now() + Math.Max(25, Math.Min(5000, timeoutMs));
+                Reason = "";
+                timer.Interval = 25;
+                timer.Tick += Tick;
+                // Always complete from a later tick, including invalid targets,
+                // so callers can store this operation before their callback runs.
+                timer.Start();
+            }
+
+            internal static FocusOperation Blocked(Action<bool, string> callback, string reason)
+            {
+                FocusOperation operation = new FocusOperation(callback, 25, true);
+                operation.Reason = reason;
+                return operation;
+            }
+
+            private void Tick(object sender, EventArgs args)
+            {
+                if (IsCompleted) return;
+                try
+                {
+                    if (blocked)
+                    {
+                        Finish(false, Reason.Length == 0 ? "window-binding-untrusted" : Reason);
+                        return;
+                    }
+                    if (!started)
+                    {
+                        started = true;
+                        var s = Sample(true);
+                        LastFocusDiagnostic = "known=" + s.Known + " candidates=" + s.Candidates + " hwnd=" + s.Hwnd + " minimized=" + s.Minimized;
+                        if (!s.Known || !IsWindow(s.Hwnd)) { Finish(false, "window-unavailable"); return; }
+                        target = s.Hwnd;
+                        Native.GetWindowThreadProcessId(target, out targetPid);
+                        bool restored = ShowWindowAsync(target, s.Minimized ? Native.SW_RESTORE : Native.SW_SHOW);
+                        LastFocusDiagnostic += " restore=" + restored + " error=" + Marshal.GetLastWin32Error();
+                        if (!restored)
+                        {
+                            try
+                            {
+                                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("dsh://open") { UseShellExecute = true });
+                                LastFocusDiagnostic += " desktopWake=sent";
+                            }
+                            catch (Exception error) { LastFocusDiagnostic += " desktopWake=" + error.GetType().Name; }
+                        }
+                    }
+                    uint currentPid;
+                    Native.GetWindowThreadProcessId(target, out currentPid);
+                    if (!IsWindow(target) || currentPid == 0 || currentPid != targetPid || !Matches(currentPid, Native.Now()))
+                    { Finish(false, "window-changed"); return; }
+                    if (Native.Now() >= deadline)
+                    {
+                        LastFocusDiagnostic += " finalMinimized=" + Native.IsIconic(target) + " finalVisible=" + Native.IsWindowVisible(target) + " foreground=" + Native.GetForegroundWindow();
+                        var flash = new Native.FLASHWINFO { hwnd = target, dwFlags = Native.FLASHW_ALL | Native.FLASHW_TIMERNOFG, uCount = 3 };
+                        flash.cbSize = Marshal.SizeOf(typeof(Native.FLASHWINFO));
+                        Native.FlashWindowEx(ref flash);
+                        Finish(false, "focus-timeout"); return;
+                    }
+                    if (!Native.IsIconic(target) && Native.IsWindowVisible(target))
+                    {
+                        Native.SetForegroundWindow(target);
+                        if (Native.GetForegroundWindow() == target) Finish(true, "app-woken");
+                    }
+                }
+                catch (Exception error)
+                {
+                    LastFocusDiagnostic += " failure=" + error.GetType().Name;
+                    Finish(false, "focus-failed");
+                }
+            }
+
+            private void Finish(bool ok, string reason)
+            {
+                if (IsCompleted) return;
+                IsCompleted = true; Reason = reason;
+                timer.Stop(); timer.Tick -= Tick; timer.Dispose();
+                var callback = completed; completed = null;
+                // State/resources are terminal even if the owner callback throws.
+                if (callback != null) callback(ok, reason);
+            }
+            public void Cancel() { Finish(false, "cancelled"); }
+            public void Dispose() { Cancel(); }
+        }
+
+        public static FocusOperation FocusAsync(Action<bool, string> completed, int timeoutMs = 500)
+        {
+            if (!CanAuthorizeDangerousAction())
+                return FocusOperation.Blocked(completed, "window-binding-untrusted");
+            return new FocusOperation(completed, timeoutMs);
+        }
+    }
+}

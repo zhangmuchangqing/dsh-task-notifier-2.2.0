@@ -1,0 +1,14 @@
+node_modules/
+.git/
+*.zip
+dist/
+logs/
+test-results/
+runtime/
+cache/
+.DS_Store
+bin/dsh-notifier-diagnostic.exe
+bin/dsh-notifier-ux-test.exe
+bin/dsh-notifier-ux-controls-test.exe
+
+.dsh-task-notifier/

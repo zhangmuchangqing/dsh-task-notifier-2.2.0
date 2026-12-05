@@ -1,0 +1,70 @@
+{
+  "name": "dsh-task-notifier",
+  "version": "2.2.0",
+  "private": true,
+  "description": "Desktop notifications for DSH replies, failures and approvals, with live settings and delivery history.",
+  "type": "module",
+  "main": "src/index.js",
+  "engines": {
+    "dsh": ">=0.2.2-rc.3 <0.3.0"
+  },
+  "os": [
+    "win32"
+  ],
+  "peerDependencies": {
+    "@deepseek-ai/schemastery": "~3.19.0"
+  },
+  "exports": {
+    ".": "./src/index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "icon": "./icon.svg",
+  "bin": {
+    "dsh-task-notifier": "bin/notify.js"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-settings-general",
+        "@deepseek-ai/dsh-client-ui-workspace"
+      ]
+    }
+  },
+  "scripts": {
+    "test": "node --test test/action-attempts.test.js test/approval-lifecycle.test.js test/config-store.test.js test/core-regression.test.js test/history-contract.test.js test/storage-maintenance.test.js test/action-journal.test.js test/acl-verifier.test.js test/supervisor.test.mjs test/docs-contract.test.mjs test/engine.test.js test/events.test.js test/lifecycle-regression.test.js test/lifecycle-action-regression.test.js test/p1-remediation.test.js test/mute-loader.test.mjs test/release-loader.test.mjs test/settings-api.test.mjs test/navigation.test.js test/runtime.test.js test/wood.test.js test/g5-event-binding.test.js test/g5-history.test.js test/g5-journal-boundary.test.js test/g5-journal-ownership.test.js test/g5-lifecycle-final.test.js test/g5-owned-range.test.js test/g5-profile-policy.test.js",
+    "test:native": "node test/native-regression.mjs && node test/engine-native.mjs && node test/native-ux.mjs",
+    "test:pack": "node --experimental-vm-modules --test test/packaging.test.mjs",
+    "pack:zip": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/pack.ps1",
+    "build:host": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/build-host.ps1",
+    "simulate": "node bin/notify.js --wait"
+  },
+  "keywords": [
+    "dsh",
+    "plugin",
+    "notification",
+    "desktop"
+  ],
+  "license": "MIT",
+  "files": [
+    "src/*.js",
+    "client.js",
+    "locale/*.json",
+    "icon.svg",
+    "bin/notify.js",
+    "bin/dsh-notifier-host.exe",
+    "bin/dsh-notifier-host.metadata.json",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE",
+    "AUDIO-LICENSE.md"
+  ]
+}

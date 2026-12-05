@@ -1,0 +1,90 @@
+param([string]$OutputName = 'dsh-notifier-host.exe')
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+$manifestPath = Join-Path $root 'package.json'
+$hostSource = Join-Path $root 'host\NotifierHost.cs'
+$probeSource = Join-Path $root 'host\WindowProbe.cs'
+$manifest = Get-Content -Raw -LiteralPath $manifestPath | ConvertFrom-Json
+if ($OutputName -notmatch '^[a-zA-Z0-9_.-]+\.exe$') { throw 'OutputName must be an exe basename' }
+$versionMatch = [regex]::Match([string]$manifest.version, '^(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)(?:[-+].*)?$')
+if (-not $versionMatch.Success) { throw 'package.json version must start with semantic major.minor.patch' }
+$pluginVersion = [string]$manifest.version
+$assemblyVersion = '{0}.{1}.{2}.0' -f $versionMatch.Groups['major'].Value, $versionMatch.Groups['minor'].Value, $versionMatch.Groups['patch'].Value
+$protocolMatches = [regex]::Matches((Get-Content -Raw -LiteralPath $hostSource), 'internal\s+const\s+int\s+ProtocolVersion\s*=\s*(\d+)\s*;')
+if ($protocolMatches.Count -ne 1) { throw 'Expected exactly one Native Host ProtocolVersion constant' }
+$protocolVersion = [int]$protocolMatches[0].Groups[1].Value
+if ($protocolVersion -lt 1 -or $protocolVersion -gt 1000) { throw 'Native Host protocol version is outside the supported numeric range' }
+$csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+if (-not (Test-Path -LiteralPath $csc)) { throw 'C# compiler not found' }
+$buildRoot = Join-Path $env:TEMP ('dsh-notifier-build-' + [guid]::NewGuid().ToString('N'))
+$buildPrefix = Join-Path $env:TEMP 'dsh-notifier-build-'
+if (-not $buildRoot.StartsWith($buildPrefix, [StringComparison]::OrdinalIgnoreCase)) { throw 'Unsafe build staging path' }
+New-Item -ItemType Directory -Path $buildRoot | Out-Null
+$stagedExe = Join-Path $buildRoot $OutputName
+$assemblyInfo = Join-Path $buildRoot 'AssemblyInfo.cs'
+$assemblySource = @"
+using System.Reflection;
+[assembly: AssemblyVersion("$assemblyVersion")]
+[assembly: AssemblyFileVersion("$assemblyVersion")]
+"@
+Set-Content -LiteralPath $assemblyInfo -Value $assemblySource -Encoding Ascii
+try {
+  & $csc /nologo /target:winexe /optimize+ /warnaserror+ ('/out:' + $stagedExe) /r:System.Windows.Forms.dll /r:System.Drawing.dll $assemblyInfo $hostSource $probeSource
+  if ($LASTEXITCODE -ne 0) { throw ('Host compilation failed: ' + $LASTEXITCODE) }
+  $builtVersion = [System.Reflection.AssemblyName]::GetAssemblyName($stagedExe).Version
+  $helperVersion = '{0}.{1}.{2}' -f $builtVersion.Major, $builtVersion.Minor, $builtVersion.Build
+  if ($helperVersion -ne ('{0}.{1}.{2}' -f $versionMatch.Groups['major'].Value, $versionMatch.Groups['minor'].Value, $versionMatch.Groups['patch'].Value)) {
+    throw "Compiled Helper version $helperVersion does not match package version $pluginVersion"
+  }
+  $hash = (Get-FileHash -LiteralPath $stagedExe -Algorithm SHA256).Hash.ToUpperInvariant()
+  $size = (Get-Item -LiteralPath $stagedExe).Length
+  # Provenance links the built bytes to the exact source inputs that produced them.
+  # This is a file-hash statement only: it proves neither signer identity nor a
+  # reproducible toolchain, and it must never be used as a trust anchor.
+  $sourceHashes = [ordered]@{}
+  foreach ($relative in @('host/NotifierHost.cs', 'host/WindowProbe.cs', 'scripts/build-host.ps1')) {
+    $sourceFile = Join-Path $root $relative
+    if (-not (Test-Path -LiteralPath $sourceFile)) { throw "Provenance source is missing: $relative" }
+    $sourceHashes[$relative.Replace('\', '/')] = (Get-FileHash -LiteralPath $sourceFile -Algorithm SHA256).Hash.ToUpperInvariant()
+  }
+  $metadata = [ordered]@{
+    schemaVersion = 1
+    pluginVersion = $pluginVersion
+    helperVersion = $helperVersion
+    protocol = [ordered]@{ min = $protocolVersion; max = $protocolVersion }
+    platform = 'win32'
+    architecture = 'anycpu'
+    executable = $OutputName
+    sha256 = $hash
+    size = $size
+    provenance = [ordered]@{
+      schemaVersion = 1
+      trust = 'file-hash-only'
+      sources = $sourceHashes
+      toolchain = 'csc 14.8.10001.0 (.NET Framework 4.x, AnyCPU Winexe)'
+    }
+  }
+  $metadataJson = ($metadata | ConvertTo-Json -Depth 4) + "`n"
+  $bin = Join-Path $root 'bin'
+  New-Item -ItemType Directory -Path $bin -Force | Out-Null
+  $destination = Join-Path $bin $OutputName
+  $metadataDestination = Join-Path $bin 'dsh-notifier-host.metadata.json'
+  $token = [guid]::NewGuid().ToString('N')
+  $exeTemp = Join-Path $bin ('.' + $OutputName + '.tmp-' + $token)
+  $metadataTemp = Join-Path $bin ('.dsh-notifier-host.metadata.json.tmp-' + $token)
+  Copy-Item -LiteralPath $stagedExe -Destination $exeTemp
+  [System.IO.File]::WriteAllText($metadataTemp, $metadataJson, [System.Text.UTF8Encoding]::new($false))
+  $destinationAbs = [System.IO.Path]::GetFullPath($destination)
+  $tempAbs = [System.IO.Path]::GetFullPath($exeTemp)
+  if (-not $tempAbs.StartsWith(([System.IO.Path]::GetFullPath($bin) + [System.IO.Path]::DirectorySeparatorChar), [StringComparison]::OrdinalIgnoreCase)) { throw 'Unsafe candidate executable publication path' }
+  Move-Item -LiteralPath $exeTemp -Destination $destinationAbs -Force
+  $publishedHash = (Get-FileHash -LiteralPath $destinationAbs -Algorithm SHA256).Hash.ToUpperInvariant()
+  if ($publishedHash -ne $hash) { throw 'Published Helper hash differs from staged Helper hash' }
+  Move-Item -LiteralPath $metadataTemp -Destination $metadataDestination -Force
+  [pscustomobject]@{ FullName = $destinationAbs; Length = $size; SHA256 = $hash; PluginVersion = $pluginVersion; HelperVersion = $helperVersion; Protocol = $protocolVersion; Architecture = 'anycpu'; Metadata = $metadataDestination }
+} finally {
+  if (Test-Path -LiteralPath $buildRoot) {
+    $resolvedBuild = [System.IO.Path]::GetFullPath($buildRoot)
+    if ($resolvedBuild.StartsWith($buildPrefix, [StringComparison]::OrdinalIgnoreCase)) { Remove-Item -LiteralPath $resolvedBuild -Recurse -Force }
+  }
+}
