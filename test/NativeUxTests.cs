@@ -129,20 +129,21 @@ namespace DshNotify
                     var acknowledgements = ActionEvents("action-applied",second);
                     Assert(acknowledgements[0]["ts"] == acknowledgements[1]["ts"] && acknowledgements[0]["stage"] == "mute-committed","duplicate result changed acknowledgement");
                 });
-                Check("unknown target reports action failure and reopening remains possible", delegate {
+                Check("without a trusted window binding the open affordance is disabled, not failing", delegate {
                     Config("clickToOpen=1\n");
                     Card card = Cards()[0];
+                    Assert(!card.OpenEnabled,"open must be disabled while no trusted Profile-window binding exists");
                     ((Button)Private(card,"openBtn")).PerformClick();
-                    Wait(delegate { return card.PendingAction == ""; },2000);
-                    Assert(Cards().Contains(card) && card.OpenEnabled,"failed open removed card");
-                    Assert(card.Feedback.Contains("打开失败"),"open failure feedback missing");
+                    Spin(200);
+                    Assert(Cards().Contains(card),"card must survive a disabled open click");
+                    Assert(card.PendingAction == "","disabled open must not start an attempt");
                 });
                 Check("navigation result closes only a matching attempt", delegate {
                     Card card = Cards()[0];
                     Assert(card.BeginAction("open"),"cannot start open attempt");
                     Control(Result(card,false,reason:"no-client"));
                     Wait(delegate { return card.PendingAction == ""; },2000);
-                    Assert(Cards().Contains(card) && card.OpenEnabled,"failed open removed card");
+                    Assert(Cards().Contains(card),"failed open removed card");
                     Assert(card.BeginAction("open"),"cannot retry open attempt");
                     string attempt = card.PendingAttempt;
                     Control(Result(card,true,"navigation-submitted"));

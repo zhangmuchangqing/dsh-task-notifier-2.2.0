@@ -34,3 +34,11 @@ test('G5-E explicit TargetPid is not itself a trust source', () => {
   assert.match(probe, /process names cannot prove profile, session, creation-time or user/);
   assert.match(probe, /get \{ return WindowTrustPolicy\.IsTrusted\(null, null\); \}/);
 });
+
+test('remediation: the native open affordance is disabled without a trusted binding, not promised', () => {
+  assert.match(host, /public bool OpenAvailable \{ get \{ return ClickToOpen && DshWindow\.CanAuthorizeDangerousAction\(\); \} \}/);
+  assert.match(host, /openBtn\.Enabled = host\.OpenAvailable/);
+  // Both render paths must gate on the same property, and the RaiseOpen guard stays.
+  assert.equal((host.match(/host\.OpenAvailable/g) || []).length, 2);
+  assert.match(host, /if \(!DshWindow\.CanAuthorizeDangerousAction\(\)\)/);
+});

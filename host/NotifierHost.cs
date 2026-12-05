@@ -4,7 +4,7 @@
 //  - 单容器持有最多 3 张卡片；新卡片自下而上堆叠，超出时最旧淘汰
 //  - 同一 key 的通知原地替换并显示 ×N，不新增条目
 //  - 分级停留时长、顶部倒计时细线、悬停暂停
-//  - 整卡可点 → 恢复并前置 DSH 窗口（会话导航无宿主 API，按预案降级）
+//  - 无可信 Profile-窗口绑定时点击不承诺打开/导航（按钮禁用并如实反馈）
 //  - 无边框圆角、跟随深/浅色主题、按 DPI 缩放
 //  - 与 Node 侧用「目录队列 + key=value 文本」通信，无网络、无第三方库
 //  - 空闲 N 分钟自退
@@ -375,7 +375,7 @@ namespace DshNotify
             closeBtn.Location = new Point(W - (int)(30 * s), (int)(10 * s));
 
             openBtn = ActionButton("打开 DSH", s);
-            openBtn.Enabled = host.ClickToOpen;
+            openBtn.Enabled = host.OpenAvailable;
             openBtn.Click += delegate { host.RaiseOpen(this); };
             Controls.Add(openBtn);
 
@@ -437,7 +437,7 @@ namespace DshNotify
             openBtn.ForeColor = muteBtn.ForeColor = Theme.Text;
             openBtn.Text = pendingAction == "open" ? "正在打开…" : host.NavigationSupported && SessionId.Length > 0 ? "查看会话" : "打开 DSH";
             muteBtn.Text = pendingAction == "mute" ? "保存中…" : muted ? "已静音" : "静音";
-            openBtn.Enabled = host.ClickToOpen && pendingAction.Length == 0;
+            openBtn.Enabled = host.OpenAvailable && pendingAction.Length == 0;
             muteBtn.Enabled = !muted && SessionId.Length > 0 && pendingAction.Length == 0;
             Cursor = host.ClickToOpen ? Cursors.Hand : Cursors.Default;
             Height = y + openBtn.Height + (int)(13 * s);
@@ -765,7 +765,10 @@ namespace DshNotify
         public string RootDir { get { return Path.GetDirectoryName(queueDir); } }
 
         public bool PauseOnHover { get { return config.PauseOnHover; } }
-        public bool ClickToOpen { get { return config.ClickToOpen; } }
+ public bool ClickToOpen { get { return config.ClickToOpen; } }
+ /// <summary>Open requires a trusted Profile-window binding; without one the
+ /// affordance is disabled instead of promising an action that cannot run.</summary>
+ public bool OpenAvailable { get { return ClickToOpen && DshWindow.CanAuthorizeDangerousAction(); } }
         public bool NavigationSupported { get { return config.NavigationSupported; } }
         protected override bool ShowWithoutActivation { get { return true; } }
         protected override void SetVisibleCore(bool value) { base.SetVisibleCore(value && cards.Count > 0); }
