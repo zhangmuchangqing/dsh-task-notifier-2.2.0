@@ -129,7 +129,7 @@ function withAbort(promise, signal) {
 export class HostLink {
   constructor(options = {}) {
     const { root = RUNTIME_DIR, exe = HOST_EXE, clock = Date.now, spawnProcess = spawn, platform = process.platform,
-      readyTimeoutMs = 10000, receiptTimeoutMs = 5000, shutdownTimeoutMs = 5000, isAlive = alive, log = () => {}, navigationSupported = false,
+      readyTimeoutMs = 10000, receiptTimeoutMs = 5000, shutdownTimeoutMs = 5000, isAlive = alive, log = () => {}, navigationSupported = false, requireManagedProcess = false,
       supervisor, supervisorRoot, metadataPath = BUNDLED_HOST_METADATA, processPathInspector, protocolVersion, protocolMin = HELPER_PROTOCOL_MIN, protocolMax = HELPER_PROTOCOL_MAX,
       aclVerifier, requireAclVerified = platform === 'win32' && options.allowUnverifiedTestHelper !== true, profileKey = IPC_PROFILE_KEY } = options;
     this.root = resolve(root); this.exe = resolve(exe); this.clock = clock; this.spawnProcess = spawnProcess; this.platform = platform;
@@ -138,6 +138,11 @@ export class HostLink {
     this.readyTimeoutMs = readyTimeoutMs; this.receiptTimeoutMs = receiptTimeoutMs; this.shutdownTimeoutMs = shutdownTimeoutMs;
     this.isAlive = isAlive; this.log = log; this.launching = null; this.child = null; this.disposed = false;
     this.disposal = null; this.lastState = null; this.auditions = new Set(); this.soundControls = new Map(); this.navigationSupported = navigationSupported;
+    this.navigationSupported = navigationSupported;
+    // A managed owner is the only way to prove the Helper range exited. When the
+    // deployment requires it, a raw default spawn is refused before any process starts.
+    this.requireManagedProcess = requireManagedProcess === true;
+    this.hasManagedLauncher = options.spawnProcess !== undefined;
     if (!Number.isSafeInteger(protocolMin) || !Number.isSafeInteger(protocolMax) || protocolMin < 1 || protocolMin > protocolMax) {
       throw new SupervisorError('HELPER_PROTOCOL_RANGE_INVALID', 'HostLink protocol range is invalid', { protocolMin, protocolMax });
     }
@@ -365,6 +370,7 @@ export class HostLink {
       this.dirs();
       let child, adopted = false, startError;
       try {
+      if (this.requireManagedProcess && !this.hasManagedLauncher) throw new SupervisorError('MANAGED_PROCESS_REQUIRED', 'A managed subprocess owner is required to launch the Helper; raw spawning cannot prove the process range exited');
         child = this.spawnProcess(executable, [this.root], { stdio: 'ignore', windowsHide: true, detached: false });
         this.child = child;
         if (child && child.spawnfile && canonical(child.spawnfile) !== canonical(executable)) throw new SupervisorError('PROCESS_IMAGE_MISMATCH', 'Spawned process path does not match verified Helper', { expected: executable, actual: child.spawnfile });

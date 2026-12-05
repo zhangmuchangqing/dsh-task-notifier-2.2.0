@@ -26,8 +26,13 @@ export function createRuntime(ctx,readConfig,{dataDir=DATA_DIR,host:providedHost
  const {log}=runtimeLog;
  const navigation=new NavigationBroker({knownSession:id=>!!service(ctx,'sessions')?.get(id)});
  const processOwner=service(ctx,'subprocess');
+ // A raw spawn has no managed range: a Helper that outlives the Runtime cannot be
+ // proven dead, and direct-child exit says nothing about descendants. Fail closed
+ // unless the deployment explicitly accepts the unmanaged boundary.
+ const requireManagedProcess = process.platform === 'win32' && process.env.DSH_NOTIFIER_ALLOW_RAW_SPAWN !== '1';
  const host=providedHost||new HostLink({root:RUNTIME_DIR,navigationSupported:()=>navigation.available,
   log, aclVerifier: providedHost ? undefined : createWindowsAclVerifier(),
+  requireManagedProcess,
   ...(processOwner?{spawnProcess:managedLauncher(processOwner), processPathInspector:createWindowsProcessPathInspector(processOwner)}:{})});
  const currentHostState=()=>host.readVerifiedState ? host.readVerifiedState() : host.readState();
  const maintenance=createTempMaintenance(host.root,{report:log});

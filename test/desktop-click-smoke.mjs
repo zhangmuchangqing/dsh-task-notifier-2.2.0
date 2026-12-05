@@ -4,11 +4,13 @@ import {mkdtempSync,readFileSync,rmSync,existsSync,writeFileSync} from 'node:fs'
 import {join,resolve} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {HostLink,RUNTIME_DIR,parseKv} from '../src/hostlink.js';
+import {managedLauncher} from '../src/managed-process.js';
+import {rawManagedLauncher} from './managed-spawn-fixture.mjs';
 import {normalize} from '../src/config.js';
 const current=parseKv(readFileSync(join(RUNTIME_DIR,'state.kv'),'utf8'));
 assert.equal(current.windowKnown,'1');
 const root=mkdtempSync(resolve('test-results/desktop-click-'));
-const h=new HostLink({root,exe:resolve(process.env.DSH_TEST_HOST_EXE||'bin/dsh-notifier-host.exe')});
+const h=new HostLink({root,exe:resolve(process.env.DSH_TEST_HOST_EXE||'bin/dsh-notifier-host.exe'),spawnProcess:managedLauncher({spawn:rawManagedLauncher()})});
 const report={};
 try {
  h.configure(normalize({sound:{enabled:false}}));

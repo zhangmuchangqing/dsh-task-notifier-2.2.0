@@ -5,6 +5,8 @@ import { join,resolve } from 'node:path';
 import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { nativeArtifact } from './native-artifact.mjs';
+import { rawManagedLauncher } from './managed-spawn-fixture.mjs';
+import { managedLauncher } from '../src/managed-process.js';
 import { HelperSupervisor } from '../src/helper-supervisor.js';
 import { HostLink } from '../src/hostlink.js';
 import { EventRouter } from '../src/events.js';
@@ -12,7 +14,9 @@ import { History } from '../src/history.js';
 import { NotificationEngine } from '../src/engine.js';
 const artifact = nativeArtifact();
 const dir=resolve('test-results');mkdirSync(dir,{recursive:true});const root=mkdtempSync(join(dir,'engine-native-'));
-const host=new HostLink({root:join(root,'runtime'),supervisorRoot:join(root,'versions')});
+// Launch through the managed handle contract; real Job/range proof needs the DSH
+// subprocess service, so tests use the direct-child adapter documented above.
+const host=new HostLink({root:join(root,'runtime'),supervisorRoot:join(root,'versions'),spawnProcess:managedLauncher({spawn:rawManagedLauncher()})});
 const history=new History(join(root,'history.jsonl'));
 const engine=new NotificationEngine({host,history,getConfig:()=>({trigger:{mode:'always'},sound:{enabled:false},behavior:{durationMs:{success:3000,failure:3000},dedupeMs:0}})});
 const router = new EventRouter({ engine, getTitle: () => 'DSH error test' });
@@ -33,7 +37,7 @@ try{
  });
  await check('absent renderer cannot produce shown history',async()=>{
   const missingSupervisor = new HelperSupervisor({bundledPath:join(root,'missing.exe'), metadataPath:join(root,'missing.metadata.json'), installRoot:join(root,'missing-versions')});
-   const missingHost=new HostLink({root:join(root,'missing-runtime'),supervisor:missingSupervisor});
+   const missingHost=new HostLink({root:join(root,'missing-runtime'),supervisor:missingSupervisor,spawnProcess:managedLauncher({spawn:rawManagedLauncher()})});
   const h=new History(join(root,'missing-history.jsonl'));const e=new NotificationEngine({host:missingHost,history:h,getConfig:()=>({trigger:{mode:'always'}})});
   const result=await e.deliver('chat.completed',{sessionId:'missing'});assert.equal(result.status,'failed');assert.equal(h.read()[0].shown,false);assert.equal(h.read()[0].deliveryState,'failed');await e.dispose();
  });
