@@ -81,11 +81,23 @@ export class NotificationEngine {
         catch (error) { result={ok:false,reason:'operation-failed'}; }
         if (this.actionJournal) {
           const binding=this.journalByAttempt.get(attempt.attemptId);
-          if (binding && !this.actionJournal.markResult(binding.key,result,binding.token)) {
-            // The side effect may have happened, but the durable result did not. Refuse to
-            // claim success or retry the action; the journal's started state recovers as unknown.
-            this.actionJournal.markUnknown(binding.key,'result-persistence-failed',binding.token);
-            return {ok:false,reason:'action-unknown'};
+          if (binding) {
+            // A retryable failure is emitted only before the writer took the serialized
+            // lock, so the action provably did not commit. Release the claim so the
+            // bounded retry can re-enter the prepared record; the binding stays so the
+            // final native ack can still resolve this identity durably.
+            if (result && result.ok === false && result.retryable === true) {
+              if (this.actionJournal.release(binding.key,binding.token)) return result;
+              // The release itself failed: fence instead of guessing.
+              this.actionJournal.markUnknown(binding.key,'retry-release-failed',binding.token);
+              return {ok:false,reason:'action-unknown'};
+            }
+            if (!this.actionJournal.markResult(binding.key,result,binding.token)) {
+              // The side effect may have happened, but the durable result did not. Refuse to
+              // claim success or retry the action; the journal's started state recovers as unknown.
+              this.actionJournal.markUnknown(binding.key,'result-persistence-failed',binding.token);
+              return {ok:false,reason:'action-unknown'};
+            }
           }
         }
         return result;
@@ -93,7 +105,15 @@ export class NotificationEngine {
       send:(result,binding) => {
         if (this.actionJournal) {
           const binding=this.journalByAttempt.get(result.attemptId);
-          if (binding) { const record=this.actionJournal.read(binding.key); if (!record || record.state!=='result-ready') return false; }
+          if (binding) {
+            const record=this.actionJournal.read(binding.key);
+            if (!record) return false;
+            // A success reply must reference a durable result fact. A failure reply may
+            // additionally follow a released claim (provably no committed effect) or an
+            // unknown fence; it must never leave while an execution is still in flight.
+            if (String(result.ok) === '1' && !['result-ready','applied'].includes(record.state)) return false;
+            if (String(result.ok) === '0' && ['claimed','started'].includes(record.state)) return false;
+          }
         }
         return this.host.control(result,binding);
       },
@@ -103,12 +123,23 @@ export class NotificationEngine {
           ? {muted:true,mutedAt:at} : {clicked:true,clickedAt:at,clickStage:worker.result.stage})) return false;
         if (this.actionJournal) {
           const binding=this.journalByAttempt.get(worker.attemptId);
-          if (binding && !this.actionJournal.markApplied(binding.key,at,worker.result,binding.token)) {
-             // The external effect may already have happened. A failed applied
-             // write is therefore an unknown outcome and must fence all retries.
-             this.actionJournal.markUnknown(binding.key,'applied-persistence-failed',binding.token);
-             return false;
-           }
+          if (binding) {
+            const record=this.actionJournal.read(binding.key);
+            // Already-fenced identities are terminal: ack the event instead of wedging
+            // the drain with an update that can never succeed.
+            if (record && ['unknown','refused'].includes(record.state)) return true;
+            // A released claim whose retries were exhausted has no result-ready fact;
+            // the native ok=0 ack is the durable terminal outcome for this identity.
+            if (record?.state === 'prepared' && worker.result.ok === false) {
+              return this.actionJournal.markRefused(binding.key,worker.result);
+            }
+            if (!this.actionJournal.markApplied(binding.key,at,worker.result,binding.token)) {
+              // The external effect may already have happened. A failed applied
+              // write is therefore an unknown outcome and must fence all retries.
+              this.actionJournal.markUnknown(binding.key,'applied-persistence-failed',binding.token);
+              return false;
+            }
+          }
         }
         return true;
       },

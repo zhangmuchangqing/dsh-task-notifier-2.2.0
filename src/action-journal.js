@@ -169,6 +169,33 @@ export class ActionJournal {
     if(record.claimToken)return validToken(token)&&record.claimToken===token;
     return token===undefined;
   }
+  /**
+   * Returns a started claim to prepared after a provably side-effect-free failure.
+   * Callers may only release when the business writer classified the failure as
+   * retryable-before-handoff, so re-execution cannot repeat a committed effect.
+   * Only the current claim owner may release, and only while the deadline is open.
+   */
+  release(key,claimToken){
+    return this.updateLocked(key,current=>{
+      if(current.state!=='started'||current.deadline<=this.clock()||!this.owns(current,claimToken))return null;
+      return {state:'prepared',claimOwner:undefined,claimToken:undefined,claimAt:undefined,startedAt:undefined};
+    }).ok;
+  }
+  /**
+   * Terminal refusal with no committed effect (a native ok=0 ack for a released
+   * claim whose retries were exhausted, or an admission refusal). Idempotent for
+   * an identical terminal outcome so duplicate acks do not wedge the event drain.
+   */
+  markRefused(key,outcome){
+    return this.updateLocked(key,current=>{
+      if(current.state==='refused'){
+        const next=this.publicOutcome(outcome),prev=current.outcome||{};
+        return prev.status===next.status&&prev.reason===next.reason?{}:null;
+      }
+      if(current.state!=='prepared')return null;
+      return {state:'refused',outcome:{...this.publicOutcome(outcome),at:this.clock()}};
+    }).ok;
+  }
   markUnknown(key,reason,claimToken){
     const current=this.fresh(key);
     if(!current||!['prepared','claimed','started','result-ready'].includes(current.state)||!this.owns(current,claimToken))return false;
