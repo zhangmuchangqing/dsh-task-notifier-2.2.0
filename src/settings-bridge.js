@@ -53,6 +53,31 @@ function record(value) {
     suppressed: publicText(value.suppressed, 160), failureReason: publicText(value.failureReason),
   };
 }
+/** Wire-safe diagnostic codes only: never paths, never free text. */
+const diagCode = value => typeof value === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,79}$/.test(value) ? value : undefined;
+/**
+ * Runtime diagnostics are operational facts, not credentials. Absolute paths
+ * (install roots, active helper path) are dropped; only bounded status codes, the
+ * opaque runtime generation and counters survive. Additive for old consumers.
+ */
+function projectDiagnostics(value) {
+  if (!plain(value)) return undefined;
+  const helperSource = plain(value.helper) ? value.helper : {};
+  const helper = {
+    status: diagCode(helperSource.status),
+    helperVersion: diagCode(helperSource.helperVersion),
+    protocolVersion: Number.isSafeInteger(helperSource.protocolVersion) && helperSource.protocolVersion > 0 ? helperSource.protocolVersion : undefined,
+    activeVersion: plain(helperSource.active) ? diagCode(helperSource.active.helperVersion) : undefined,
+  };
+  const out = {
+    logFault: diagCode(value.logFault),
+    lifecycle: diagCode(value.lifecycle),
+    generation: typeof value.generation === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value.generation) ? value.generation : undefined,
+    unknownActions: Number.isSafeInteger(value.unknownActions) && value.unknownActions >= 0 ? value.unknownActions : undefined,
+  };
+  if (Object.values(helper).some(field => field !== undefined)) out.helper = helper;
+  return Object.values(out).some(field => field !== undefined) ? out : undefined;
+}
 function project(action, value) {
   if (action === 'history') {
     const source = Array.isArray(value) ? value : value?.items;
@@ -68,6 +93,7 @@ function project(action, value) {
     trayState: ['tray', 'visible', 'unknown'].includes(value.trayState) ? value.trayState : 'unknown',
     // UI deliberately keeps tray-only disabled until a supported contract is separately verified.
     soundAvailable: typeof value.soundAvailable === 'boolean' ? value.soundAvailable : undefined,
+    diagnostics: projectDiagnostics(value.diagnostics),
     message: publicText(value.message),
   };
   if (action === 'clear') {

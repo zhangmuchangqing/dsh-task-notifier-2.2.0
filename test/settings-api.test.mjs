@@ -167,8 +167,12 @@ test('client factory only imports React and registers official section/icon and 
   plugin.apply(ctx);
   assert.deepEqual(imports, ['react']);
   assert.deepEqual(Object.keys(zh.ui).sort(), Object.keys(en.ui).sort());
-  assert.equal(JSON.stringify(locales[0].dict.en), JSON.stringify(en.ui));
-  assert.equal(JSON.stringify(locales[0].dict.zh), JSON.stringify(zh.ui));
+  // Full key/value equality, order-insensitive and realm-safe: the client dict is
+  // created in a VM context whose Object.prototype differs from this realm, so
+  // deepStrictEqual would fail on prototype identity, not content.
+  const sortedDict = dict => JSON.stringify(Object.fromEntries(Object.keys(dict).sort().map(key => [key, dict[key]])));
+  assert.equal(sortedDict(locales[0].dict.en), sortedDict(en.ui));
+  assert.equal(sortedDict(locales[0].dict.zh), sortedDict(zh.ui));
   assert.equal(registered[0].options.name, 'settings.section');
   assert.equal(registered[0].options.id, 'task-notifier');
   assert.equal(registered[1].options.name, 'settings.section.icon');
