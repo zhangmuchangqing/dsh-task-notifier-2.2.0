@@ -36,7 +36,7 @@ try {
   if ($helperVersion -ne ('{0}.{1}.{2}' -f $versionMatch.Groups['major'].Value, $versionMatch.Groups['minor'].Value, $versionMatch.Groups['patch'].Value)) {
     throw "Compiled Helper version $helperVersion does not match package version $pluginVersion"
   }
-  $hash = (Get-FileHash -LiteralPath $stagedExe -Algorithm SHA256).Hash.ToUpperInvariant()
+  $hash = [System.BitConverter]::ToString([System.Security.Cryptography.SHA256]::Create().ComputeHash([IO.File]::ReadAllBytes($stagedExe))).Replace('-','')
   $size = (Get-Item -LiteralPath $stagedExe).Length
   # Provenance links the built bytes to the exact source inputs that produced them.
   # This is a file-hash statement only: it proves neither signer identity nor a
@@ -45,7 +45,7 @@ try {
   foreach ($relative in @('host/NotifierHost.cs', 'host/WindowProbe.cs', 'scripts/build-host.ps1')) {
     $sourceFile = Join-Path $root $relative
     if (-not (Test-Path -LiteralPath $sourceFile)) { throw "Provenance source is missing: $relative" }
-    $sourceHashes[$relative.Replace('\', '/')] = (Get-FileHash -LiteralPath $sourceFile -Algorithm SHA256).Hash.ToUpperInvariant()
+    $sourceHashes[$relative.Replace('\', '/')] = [System.BitConverter]::ToString([System.Security.Cryptography.SHA256]::Create().ComputeHash([IO.File]::ReadAllBytes($sourceFile))).Replace('-','')
   }
   $metadata = [ordered]@{
     schemaVersion = 1
@@ -78,7 +78,7 @@ try {
   $tempAbs = [System.IO.Path]::GetFullPath($exeTemp)
   if (-not $tempAbs.StartsWith(([System.IO.Path]::GetFullPath($bin) + [System.IO.Path]::DirectorySeparatorChar), [StringComparison]::OrdinalIgnoreCase)) { throw 'Unsafe candidate executable publication path' }
   Move-Item -LiteralPath $exeTemp -Destination $destinationAbs -Force
-  $publishedHash = (Get-FileHash -LiteralPath $destinationAbs -Algorithm SHA256).Hash.ToUpperInvariant()
+  $publishedHash = [System.BitConverter]::ToString([System.Security.Cryptography.SHA256]::Create().ComputeHash([IO.File]::ReadAllBytes($destinationAbs))).Replace('-','')
   if ($publishedHash -ne $hash) { throw 'Published Helper hash differs from staged Helper hash' }
   Move-Item -LiteralPath $metadataTemp -Destination $metadataDestination -Force
   [pscustomobject]@{ FullName = $destinationAbs; Length = $size; SHA256 = $hash; PluginVersion = $pluginVersion; HelperVersion = $helperVersion; Protocol = $protocolVersion; Architecture = 'anycpu'; Metadata = $metadataDestination }

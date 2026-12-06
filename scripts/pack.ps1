@@ -58,7 +58,7 @@ try {
     $count = & $node --disable-warning=ExperimentalWarning --experimental-vm-modules $helper verify $stage $extracted
     if ($LASTEXITCODE -ne 0) { throw 'Extracted package validation failed.' }
 
-    $hash = (Get-FileHash -LiteralPath $pendingZip -Algorithm SHA256).Hash
+    $hash = [System.BitConverter]::ToString([System.Security.Cryptography.SHA256]::Create().ComputeHash([IO.File]::ReadAllBytes($pendingZip))).Replace('-','')
     $zip = Join-Path $output ("{0}-{1}.zip" -f $package.name, $package.version)
     if (Test-Path -LiteralPath $zip) {
         $existing = Get-Item -LiteralPath $zip -Force

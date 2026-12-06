@@ -38,7 +38,7 @@ Windows Desktop 通知插件，提供三种通知事件：`chat.completed`（回
 
 新记录以 created 开始；queued 需要成功写入 Queue 的证据。shown 需要匹配通知、Native 实例与真实绘制回执。进程启动、就绪、入队或窗口存在都不能代替 paint。关闭后保留已验证绘制事实；卡片显示不证明用户看见或读过。
 
-`app-woken` 与 `navigation-submitted` 是为本协议定义的回执状态。**当前版本没有可信的 Profile-窗口绑定来源，因此原生卡片不提供点击打开/导航入口**：open 按钮在无可信绑定时禁用（`OpenAvailable` 门控），点击卡片不会发出导航请求，也不会伪造已唤醒事实。会话跳转请使用设置页通知历史中的「打开会话」（直接调用官方 `uiWorkspace.openSession`，不经过原生窗口信任）。若未来平台提供可信绑定，原生入口将随同一门控自动恢复。
+`app-woken` 与 `navigation-submitted` 是为本协议定义的回执状态。**当前版本没有可信的 Profile-窗口绑定来源，因此原生卡片不提供点击打开/导航入口**：open 按钮在无可信绑定时禁用（`OpenAvailable` 门控），点击卡片不会发出导航请求，也不会伪造已唤醒事实。会话跳转请使用设置页通知历史中的「打开会话」（直接调用官方 `uiWorkspace.openSession`，不经过原生窗口信任）。若未来平台提供可信绑定，原生入口将随同一门控自动恢复。本版不报告 CONTENT_LOADED；结果未知一律返回 submission-unknown，不会伪造会话加载成功。
 
 Protocol 3 的点击以 `attemptId`、实例和统一 deadline 关联。导航先 offer，再 claim，未 claim 的 offer 可释放/过期重派；claim 是不可逆提交栅栏，丢失响应会成为 `submission-unknown`，不自动重派以免重复导航。Client 的 Desktop 能力检查不是对同一 owner 内所有调用者的强身份认证。
 

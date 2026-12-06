@@ -42,6 +42,12 @@ function requestEvent(r, session = 'session', { attemptId = randomUUID().replace
   return { _file: randomUUID() + '.kv', type: 'mute-request', id: r.id, sessionId: session, instance: 'host-a', attemptId, deadline: String(deadline), ts: String(ts) };
 }
 async function settle(ms = 60) { await delay(ms); await new Promise(setImmediate); }
+/** Wall-clock tolerant wait: parallel test runners can delay small timers. */
+async function until(condition, ms = 3000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) { if (condition()) return; await delay(20); await new Promise(setImmediate); }
+  if (!condition()) throw Error('condition not met within ' + ms + 'ms');
+}
 const journalState = f => [...f.journal.records.values()][0]?.state;
 
 test('a retryable Mute failure re-enters the writer and commits on the second call', async t => {
@@ -75,7 +81,8 @@ test('two consecutive retryable failures still reach a third committing call', a
   const r = await shown(f, 'retry-twice');
   f.events.push(requestEvent(r, 'retry-twice'));
   await f.engine.drain();
-  await settle(140); await f.engine.drain();
+  await until(() => calls.length === 3);
+  await f.engine.drain();
   assert.equal(calls.length, 3);
   assert.equal(f.controls.find(x => x.type === 'action-result')?.ok, 1);
 });
@@ -87,7 +94,8 @@ test('exhausted retries report the original reason once, never re-execute, and t
   const e = requestEvent(r, 'exhausted');
   f.events.push(e);
   await f.engine.drain();
-  await settle(160); await f.engine.drain(); await settle(60); await f.engine.drain();
+  await until(() => calls.length === 3);
+  await f.engine.drain();
   assert.equal(calls.length, 3, 'initial call plus the two bounded retries');
   const failures = f.controls.filter(x => x.type === 'action-result' && x.ok === 0);
   assert.equal(failures.length, 1);
@@ -112,12 +120,14 @@ test('a permanent failure keeps single execution and a durable result even with 
 
 test('an expired deadline stops the retry instead of executing past the attempt window', async t => {
   const calls = [];
-  const f = fixture(t, { persistMute: async () => { calls.push(1); return { ok: false, retryable: true, reason: 'retryable' }; } });
+  // Deterministic by construction: the first retry delay (400 ms) can never fit inside
+  // the 300 ms attempt window, so no wall-clock race can produce a second execution.
+  const f = fixture(t, { muteDelays: [400, 400], persistMute: async () => { calls.push(1); return { ok: false, retryable: true, reason: 'retryable' }; } });
   const r = await shown(f, 'deadline');
-  const e = requestEvent(r, 'deadline', { deadline: Date.now() + 30 });
+  const e = requestEvent(r, 'deadline', { deadline: Date.now() + 300 });
   f.events.push(e);
   await f.engine.drain();
-  await settle(120); await f.engine.drain();
+  await settle(500); await f.engine.drain();
   assert.equal(calls.length, 1, 'the second execution must not run after the deadline');
   assert.ok(!f.controls.some(x => x.type === 'action-result' && x.ok === 1));
 });
