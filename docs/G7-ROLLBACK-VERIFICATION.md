@@ -13,4 +13,4 @@
 
 - **重装（G7-06）**：remove→add 后单实例、单注册（`pnpm-lock.yaml` 仅一组 `dsh-task-notifier` 条目；`node_modules` 无重复目录），Helper 哈希与包内一致。
 - **升级（G7-07）**：**BLOCKED** —— 无受信旧版本安装包。2.1.0 ZIP 是整改前基线，任务书 §3.2 禁止将其作为安装源；不得伪造旧版本。升级路径（配置迁移、Helper 替换、旧文件清理）因此未验证。
-- **三轮生命周期（G7-12）**：3/3 一致（remove exit 0 + 目录删除、add exit 0 + 32 文件、Helper 哈希不变；`test-results/g7/logs/lifecycle.json`）。
+- **三轮生命周期（G7-12）**：分两批各 3/3 一致——A66C52A2…（确定性构建前）3 轮、E9255060…（当前确定性 Helper，rounds 4–6 补跑）3 轮；`test-results/g7/logs/lifecycle.json` 全量记录。

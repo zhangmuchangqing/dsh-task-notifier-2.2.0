@@ -36,7 +36,7 @@
 ## G7-04 核心功能
 
 - Loader 测试（2/2）覆盖：真实 ConfigEditor **Mute 持久化**、真实 Runtime 挂载、隔离 IPC 创建。
-- 生产链路其余项（通知触发/Journal 重试/diagnostics/受管守卫/控制面隔离）由 `npm test`（174 pass）+ native（17/4/10）在真实 Helper 上覆盖。
+- 生产链路其余项（通知触发/Journal 重试/diagnostics/受管守卫/控制面隔离）由 `npm test`（174 pass）+ native-regression 17 项、engine-native 4 项、native-ux 10 项在真实 Helper 上覆盖。
 - 物理音频：**BLOCKED**（无设备， played ≠ 可闻，不得 Mock）。
 - 连续多次通知：native-ux 内同键替换/容量/队列用例覆盖。
 
@@ -67,7 +67,11 @@ remove→add：单实例、`pnpm-lock.yaml` 单组条目、无旧状态污染（
 
 ## G7-10 三轮生命周期
 
-3/3 一致（remove exit 0+目录删除、add exit 0+32 文件、Helper `E9255060…` 不变；`logs/lifecycle.json`）。
+**两批，合计 6 轮，均 3/3+3/3 一致**（`logs/lifecycle.json` 全量记录）：
+
+- **A66C52A2… 批（确定性构建前）3 轮**：remove exit 0+目录删除、add exit 0+32 文件。
+- **E9255060… 批（当前确定性 Helper）3 轮**：同样 3/3 一致（rounds 4–6，2026-12-06 补跑）。
+- 独立复核曾指出初版报告把 A66 批的三轮误标为当前 Helper；已按事实改述并补跑当前 Helper 的三轮。
 
 ## 终态判定
 
