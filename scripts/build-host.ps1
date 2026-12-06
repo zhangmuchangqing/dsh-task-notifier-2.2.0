@@ -31,6 +31,23 @@ Set-Content -LiteralPath $assemblyInfo -Value $assemblySource -Encoding Ascii
 try {
   & $csc /nologo /target:winexe /optimize+ /warnaserror+ ('/out:' + $stagedExe) /r:System.Windows.Forms.dll /r:System.Drawing.dll $assemblyInfo $hostSource $probeSource
   if ($LASTEXITCODE -ne 0) { throw ('Host compilation failed: ' + $LASTEXITCODE) }
+  # Framework csc 14.8 has no /deterministic switch and stamps two volatile fields
+  # (COFF TimeDateStamp + CLI MVID). Pin both to a seed derived from the exact
+  # source inputs so identical sources produce byte-identical Helper images.
+  $mvidPin = Join-Path $PSScriptRoot 'pin-helper-mvid.mjs'
+  if (-not (Test-Path -LiteralPath $mvidPin)) { throw 'MVID pin helper is missing' }
+  $pinSeedParts = foreach ($relative in @('host/NotifierHost.cs', 'host/WindowProbe.cs', 'host/PipeControl.cs', 'scripts/build-host.ps1')) {
+    $sourceFile = Join-Path $root $relative
+    if (Test-Path -LiteralPath $sourceFile) {
+      '{0}:{1}' -f $relative, [System.BitConverter]::ToString([System.Security.Cryptography.SHA256]::Create().ComputeHash([IO.File]::ReadAllBytes($sourceFile))).Replace('-', '')
+    }
+  }
+  $pinSeed = [System.BitConverter]::ToString(
+    [System.Security.Cryptography.SHA256]::Create().ComputeHash([System.Text.Encoding]::UTF8.GetBytes(($pinSeedParts -join "`n")))
+  ).Replace('-', '').Substring(0, 32).ToLowerInvariant()
+  $node = (Get-Command node -CommandType Application).Source
+  & $node $mvidPin $stagedExe $pinSeed
+  if ($LASTEXITCODE -ne 0) { throw ('MVID pinning failed: ' + $LASTEXITCODE) }
   $builtVersion = [System.Reflection.AssemblyName]::GetAssemblyName($stagedExe).Version
   $helperVersion = '{0}.{1}.{2}' -f $builtVersion.Major, $builtVersion.Minor, $builtVersion.Build
   if ($helperVersion -ne ('{0}.{1}.{2}' -f $versionMatch.Groups['major'].Value, $versionMatch.Groups['minor'].Value, $versionMatch.Groups['patch'].Value)) {
