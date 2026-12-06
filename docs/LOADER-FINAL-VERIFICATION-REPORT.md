@@ -48,7 +48,7 @@ DSH 的 `installAnchor` 语义是**包清单文件路径**（其 `dirname` 才�
 - `DSH_TEST_RUNTIME_MODULES = test-results/loader-anchor/modules`（满足测试的平铺寻址）
 - `DSH_TEST_INSTALLED_HOME = test-results/loader-home`（隔离 home；`profiles/notifier-acceptance/` 内为**当前 ZIP 解包**：32 文件，Helper `A66C52A2…`，与外部一致）
 
-**为什么这样更安全**：原安装一个字节都没动（未复制、未写入）；隔离目录不含任何 DSH 凭据；复制清单因此为空集，排除记录为"未复制任何文件"。
+**为什么这样更安全**：未复制 DSH 安装树（459 MB），原安装一个字节都没动（只读访问，`app.asar` mtime 仍为 2026-11-18T11:34:12Z）；隔离目录不含任何 DSH 凭据、不含用户 profile、不含凭据。**需准确表述**：`loader-home` 内确有**当前 ZIP 的 32 个产品文件**解包副本（这是被验收对象本身，不是安装树），外加 2 个手写的 profile 夹具文件，合计 34 文件 / 389,275 B。
 
 ## 4. 敏感文件排除记录
 
@@ -74,7 +74,7 @@ ELECTRON_RUN_AS_NODE=1 "DeepSeek Harness.exe" --test --test-reporter=spec \
 ℹ tests 2  ℹ pass 2  ℹ fail 0  ℹ skipped 0
 ```
 
-这两项测试确实调用了真实生产实现：第二项通过 `import('…/profiles/notifier-acceptance/node_modules/dsh-task-notifier/src/index.js')` 挂载**当前 ZIP 内的插件源码**，并实例化真实 `cordis` Loader 与 `dsh-config-editor`；第一项断言真实 ConfigEditor 的 Mute 持久化（读写真实 profile 的 `cordis.patch.yml`）且不触发重新挂载。
+**第一项（mute-loader）**：真实部分是 `dsh-config-editor`（真实 `ConfigEditor` 服务）与仓库内真实的 `src/config.js`/`src/config-store.js`；其 `runtime.js` 是测试自写的合成 stub（基线起如此，见 `test/mute-loader.test.mjs:43-55`），并非生产 runtime。**第二项（release-loader）**：通过 `import('…/node_modules/dsh-task-notifier/src/index.js')` 挂载**当前 ZIP 内的插件源码**，并实例化真实 `cordis` Loader、真实 `dsh-config-editor` 与真实 `dsh-app-boot`；运行期真实创建 `data/actions-v1`、`logs/events.log`、`ipc/<key>/protocol-3/{queue,ctrl,events,receipts,rejected,cache/sound}` 与 `config.kv`。
 
 ## 6. 实际修改文件与 Git Diff
 
@@ -106,7 +106,7 @@ ELECTRON_RUN_AS_NODE=1 "DeepSeek Harness.exe" --test --test-reporter=spec \
 | engine-native | 4 / 4 | 本轮 |
 | native-ux | 10 / 10 | 本轮 |
 | 身份一致性 | Helper = metadata = ZIP 内 Helper | 本轮实测 |
-| ZIP 完整性 | 32 entries，`A6906004…` | `pack.ps1` 自检 + 解包核对 |
+| ZIP 完整性 | 32 entries，`A6906004…` | `pack.ps1` 自检 + 解包核对；隔离 profile 内 32 文件与 ZIP 逐字节一致（独立复核 mismatch=0） |
 
 **SKIP 明细（不计 PASS）**：`npm test` 内 2 项 skip 仍是 `mute-loader`、`release-loader`——它们在默认环境无 `DSH_TEST_*` 锚点，按设计跳过；其真实执行结果见上表（已单独通过）。这 2 项 skip **不冒充 PASS**，也说明默认 `npm test` 覆盖不含 Loader。
 
@@ -126,7 +126,7 @@ ELECTRON_RUN_AS_NODE=1 "DeepSeek Harness.exe" --test --test-reporter=spec \
 | ZIP | `dist/dsh-task-notifier-2.2.0.zip`，**141,218 B，32 entries，SHA-256 `A69060048ACC7AF66D215C9123993A324199B4876699F6309E2B39FEC7896ED0`** |
 | Helper | **56,320 B，SHA-256 `A66C52A2BD8387846A8F628EE356619C57292CC9E9A16D090965918728D13A61`** |
 | metadata | 与 Helper 一致（provenance 三源与当前 `host/*.cs`、`scripts/build-host.ps1` 匹配） |
-| Git | `2513d2f`(基线) → … → `34dac9b`（HEAD，本轮零代码变更） |
+| Git | `2513d2f`(基线) → … → `9270b6f`（本轮报告提交）；生产代码最后变更为 `34dac9b` |
 
 ## 验收判定
 

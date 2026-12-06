@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { setEnvironmentData } from 'node:worker_threads';
@@ -36,7 +36,15 @@ test('the officially installed release ZIP mounts the real Runtime in an isolate
     const release = await import(pathToFileURL(join(dir,'node_modules','dsh-task-notifier','src','index.js')).href);
     assert.equal(release.name,'dsh-task-notifier');
     await ctx.plugin(release, {advanced:{residentHost:false}});
-    assert.ok(existsSync(join(scratch,'ipc')),'Runtime created isolated IPC');
+    // The runtime root is <base>/<profileKey>/protocol-3; asserting only the parent
+    // would let a regression that never creates the versioned root still pass.
+    const ipcBase = join(scratch,'ipc');
+    assert.ok(existsSync(ipcBase),'Runtime created isolated IPC');
+    const roots = readdirSync(ipcBase,{withFileTypes:true}).filter(entry=>entry.isDirectory());
+    assert.ok(roots.length >= 1, 'Runtime must create a per-profile IPC root');
+    const versioned = roots.some(entry=>existsSync(join(ipcBase,entry.name,'protocol-3','state.kv'))
+      || existsSync(join(ipcBase,entry.name,'protocol-3')));
+    assert.ok(versioned, 'Runtime must create the versioned protocol-3 IPC root, not just its parent');
   } finally {
     await ctx.fiber.dispose();
     rmSync(scratch,{recursive:true,force:true});
