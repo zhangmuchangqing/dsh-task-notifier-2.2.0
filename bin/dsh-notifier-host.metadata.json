@@ -9,13 +9,13 @@
     "platform":  "win32",
     "architecture":  "anycpu",
     "executable":  "dsh-notifier-host.exe",
-    "sha256":  "1FE279E5FA3C2B160A2BAB558C5B0236DA626A8465FAC8A1AABD98EAB6550BFA",
+    "sha256":  "A66C52A2BD8387846A8F628EE356619C57292CC9E9A16D090965918728D13A61",
     "size":  56320,
     "provenance":  {
                        "schemaVersion":  1,
                        "trust":  "file-hash-only",
                        "sources":  {
-                                       "host/NotifierHost.cs":  "74953B2D6B698A22220CD2F21843E9FC73FA8E4B7402E480D991B7A57C152F9F",
+                                       "host/NotifierHost.cs":  "B7EF23D3B9B00C382991E3922E50D252989960E89E5DF09E07B01B28458090BB",
                                        "host/WindowProbe.cs":  "B3D3F1DF8FC13D65810D8D8BD7D976FCCAD5A5081A773875B1DF142E377E0613",
                                        "scripts/build-host.ps1":  "F7415CBC644372ED6F6428E3ECC0AA4A5DD531011EC730CFBCB2AAA43DFB0CBA"
                                    },

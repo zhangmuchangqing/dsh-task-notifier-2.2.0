@@ -7,7 +7,7 @@
 | 对象 | 值 |
 |---|---|
 | 包 | dsh-task-notifier@2.2.0，protocol 3 |
-| Helper（整改后重建） | 56,320 B，SHA-256 `8834F7F328F8D6121F392CF5F1906DCA664592A2CB961D48015214CD97CBE0B7` |
+| Helper（整改后重建） | 56,320 B，SHA-256 `A66C52A2BD8387846A8F628EE356619C57292CC9E9A16D090965918728D13A61` |
 | Helper（整改前，test-results/pre-remediation-baseline-7B5F4F74/ 保全） | 56,320 B，`A499408006DCC0A48F05BD176414302A78C573A8F53815B0CF17503AABAD4776` |
 | 构建命令 | `pwsh -File scripts/build-host.ps1`（`npm run build:host` 依赖的 powershell.exe 5.1 在本机缺失 Get-FileHash，原始错误已记录） |
 | 整改内容 | T01 Mute 重试协作修复；T03 受管 owner fail-closed；T04 diagnostics DTO；T02/T05 方案 B（原生 open 门控）——详见 docs/FINAL-REMEDIATION-REPORT.md |

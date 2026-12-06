@@ -9,9 +9,9 @@
 | 源码 `host/NotifierHost.cs` | SHA-256 见 metadata provenance | metadata `provenance.sources` 与当前文件一致（本轮实测 3/3 匹配） |
 | 源码 `host/WindowProbe.cs` | 同上 | 一致 |
 | `scripts/build-host.ps1` | 同上 | 一致 |
-| Helper | 56,320 B，`1FE279E5FA3C2B160A2BAB558C5B0236DA626A8465FAC8A1AABD98EAB6550BFA` | metadata `sha256` 相等 |
+| Helper | 56,320 B，`A66C52A2BD8387846A8F628EE356619C57292CC9E9A16D090965918728D13A61` | metadata `sha256` 相等 |
 | ZIP 内 Helper | 同上 hash | 与外部 Helper 及 metadata 三方一致（本轮解包读取实测） |
-| ZIP | `dist/dsh-task-notifier-2.2.0.zip`，140,942 B，32 entries，`3C20CEDE4D8DB0AB2BCDA5DFC0C9764FFBDA9628F584BF892D3263BDDDCD19F6` | `pack.ps1` 自检 + 独立解包核对 |
+| ZIP | `dist/dsh-task-notifier-2.2.0.zip`，141,218 B，32 entries，`A69060048ACC7AF66D215C9123993A324199B4876699F6309E2B39FEC7896ED0` | `pack.ps1` 自检 + 独立解包核对 |
 | 协议 | 3–3 | metadata + `helper-supervisor.js:13-14` |
 | 架构 | anycpu | metadata + PE/CLR 校验 |
 

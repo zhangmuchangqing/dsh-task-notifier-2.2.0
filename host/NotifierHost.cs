@@ -376,7 +376,7 @@ namespace DshNotify
 
             openBtn = ActionButton("打开 DSH", s);
             openBtn.Enabled = host.OpenAvailable;
-            openBtn.Click += delegate { host.RaiseOpen(this); };
+ openBtn.Click += delegate { if (host.OpenAvailable) host.RaiseOpen(this); };
             Controls.Add(openBtn);
 
             muteBtn = ActionButton("静音", s);
@@ -439,7 +439,7 @@ namespace DshNotify
             muteBtn.Text = pendingAction == "mute" ? "保存中…" : muted ? "已静音" : "静音";
             openBtn.Enabled = host.OpenAvailable && pendingAction.Length == 0;
             muteBtn.Enabled = !muted && SessionId.Length > 0 && pendingAction.Length == 0;
-            Cursor = host.ClickToOpen ? Cursors.Hand : Cursors.Default;
+ Cursor = host.OpenAvailable ? Cursors.Hand : Cursors.Default;
             Height = y + openBtn.Height + (int)(13 * s);
             accent.Height = Height;
             SetHover(ClientRectangle.Contains(PointToClient(Cursor.Position)));
@@ -536,13 +536,13 @@ namespace DshNotify
                 c.MouseEnter += delegate { SetHover(true); };
                 c.MouseLeave += delegate { CheckLeave(); };
                 if (c is Button) continue;
-                c.Click += delegate { host.RaiseOpen(this); };
+ c.Click += delegate { if (host.OpenAvailable) host.RaiseOpen(this); };
                 if (c.HasChildren) WireHover(c);
             }
             MouseEnter += delegate { SetHover(true); };
             MouseLeave += delegate { CheckLeave(); };
-            Click += delegate { host.RaiseOpen(this); };
-            Cursor = Cursors.Hand;
+ Click += delegate { if (host.OpenAvailable) host.RaiseOpen(this); };
+ Cursor = host.OpenAvailable ? Cursors.Hand : Cursors.Default;
         }
 
         private void CheckLeave()

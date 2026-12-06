@@ -138,6 +138,16 @@ namespace DshNotify
                     Assert(Cards().Contains(card),"card must survive a disabled open click");
                     Assert(card.PendingAction == "","disabled open must not start an attempt");
                 });
+                Check("programmatic RaiseOpen still fails closed with visible feedback and an audit event", delegate {
+                    Card card = Cards()[0];
+                    Assert(card.BeginAction("open"),"cannot start open attempt");
+                    string attempt = card.PendingAttempt;
+                    host.RaiseOpen(card);
+                    Wait(delegate { return card.PendingAction == ""; },2000);
+                    Assert(Cards().Contains(card),"refused open removed card");
+                    Assert(card.Feedback.Contains("无法验证目标窗口归属"),"open refusal feedback missing");
+                    Assert(ActionEvents("open-failed",attempt).Count == 1,"open-failed audit event must be bound to the attempt");
+                });
                 Check("navigation result closes only a matching attempt", delegate {
                     Card card = Cards()[0];
                     Assert(card.BeginAction("open"),"cannot start open attempt");

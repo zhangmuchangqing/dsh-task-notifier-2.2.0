@@ -6,7 +6,11 @@ import { loadConfig } from './config.js';
 import { ensureSoundFiles } from './sound.js';
 export const PLATFORM=process.platform;
 let link;
-function getLink(){return link||(link=new HostLink({root:join(DATA_DIR,'cli-'+process.pid)}));}
+// The shipped CLI must obey the same managed-owner boundary as the plugin Runtime:
+// a raw spawn cannot prove the Helper process range exited. DSH_NOTIFIER_ALLOW_RAW_SPAWN=1
+// is the single explicit, documented escape hatch.
+const cliRequiresManaged = PLATFORM==='win32' && process.env.DSH_NOTIFIER_ALLOW_RAW_SPAWN!=='1';
+function getLink(){return link||(link=new HostLink({root:join(DATA_DIR,'cli-'+process.pid),requireManagedProcess:cliRequiresManaged}));}
 export function buildCommand(){return PLATFORM==='win32'?{platform:PLATFORM,cmd:HOST_EXE,args:[],description:'Native notification host'}:null;}
 export async function notify(opts={}){
  const host=getLink(),cfg=loadConfig({trigger:{mode:'always'},sound:{enabled:opts.sound===true},appearance:{theme:'dark',followTheme:false}});host.configure(cfg);

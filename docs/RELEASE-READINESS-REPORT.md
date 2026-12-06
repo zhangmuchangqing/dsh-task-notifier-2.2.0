@@ -18,13 +18,13 @@
 | 回归 | 无未解决发布阻断性回归 | 176/174/0/2、pack 7/7、native 17/4/10 | **PASS（本地）** |
 | 安装 | 当前候选隔离安装通过 | 仅"解包到隔离 profile"；**官方 plugin manager 安装未执行** | **FAILED** |
 | 安全 | 无未解决 P0/P1 | 控制面无对端认证、无 v4、无签名、exactly-once 未证明、D01–D19 未执行 | **FAILED** |
-| 独立审计 | VERIFIED | 见独立复核记录（本轮已委派未参与实现的复核角色，结论并入本报告附注） | 见附注 |
+| 独立审计 | VERIFIED | 未参与实现的复核角色已执行并发现 5 类问题（均已修复或如实保留），见 `docs/INDEPENDENT-REVIEW-NOTES.md` | **PARTIAL**（复核已完成，但受限验证入口未达 VERIFIED） |
 
 ## 结论
 
 - **代码整改：PARTIAL**（4 项 P0 已修并有测试；1 项按方案 B 移除承诺；2 项治理；Loader 阻塞）
 - **产品发布：NOT READY**
-- **独立验收：INCONCLUSIVE/BLOCKED**（无法完成官方安装与真实现场；Loader 阻塞）
+- **独立验收：PARTIAL**（复核已完成并促使 5 类问题修复；但官方安装、真实现场与 Loader 仍阻塞，故不足以给出 VERIFIED）
 
 ## 剩余阻断（按优先级）
 

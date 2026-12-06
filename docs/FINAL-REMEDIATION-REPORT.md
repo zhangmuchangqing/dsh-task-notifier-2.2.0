@@ -35,7 +35,7 @@
 | `node test/engine-native.mjs` | 4/4 |
 | `node test/native-ux.mjs` | 10/10 |
 | `pwsh -File scripts/build-host.ps1` | exit 0，Helper 56,320 B |
-| `pwsh -File scripts/pack.ps1` | 32 files，ZIP 140,942 B |
+| `pwsh -File scripts/pack.ps1` | 32 files，ZIP 141,218 B |
 | Loader（Electron-as-Node + ASAR 锚点） | 2 项真实执行、均 FAIL（EISDIR in dsh-app-boot） |
 
 ## 未解决问题

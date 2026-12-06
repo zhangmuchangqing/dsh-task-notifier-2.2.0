@@ -669,7 +669,9 @@ export class HostLink {
 }
 // Compatibility exports do not start a process merely by importing this module.
 let shared;
-function link() { return shared || (shared = new HostLink()); }
+// Compatibility helpers must honor the same boundary as every other caller.
+const compatRequiresManaged = process.platform === 'win32' && process.env.DSH_NOTIFIER_ALLOW_RAW_SPAWN !== '1';
+function link() { return shared || (shared = new HostLink({ requireManagedProcess: compatRequiresManaged })); }
 export const readState = () => link().readState();
 export const writeHostConfig = cfg => link().configure(cfg);
 export const ensureHost = () => link().ready();

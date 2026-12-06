@@ -54,3 +54,24 @@ test('production default (requireManagedProcess) is computed win32-only with an 
   const source = readFileSync(join(import.meta.dirname, '..', 'src', 'runtime.js'), 'utf8');
   assert.match(source, /process\.platform === 'win32' && process\.env\.DSH_NOTIFIER_ALLOW_RAW_SPAWN !== '1'/);
 });
+
+test('the shipped CLI and compatibility helpers honor the same managed-owner boundary', async () => {
+  const notifier = readFileSync(join(import.meta.dirname, '..', 'src', 'notifier.js'), 'utf8');
+  const hostlink = readFileSync(join(import.meta.dirname, '..', 'src', 'hostlink.js'), 'utf8');
+  // CLI facade: gated construction, not a bare HostLink.
+  assert.match(notifier, /cliRequiresManaged/);
+  assert.match(notifier, /requireManagedProcess:cliRequiresManaged/);
+  assert.match(notifier, /DSH_NOTIFIER_ALLOW_RAW_SPAWN!=='1'/);
+  // Compatibility singleton helpers must not bypass the gate either.
+  assert.match(hostlink, /compatRequiresManaged/);
+  assert.match(hostlink, /new HostLink\(\{ requireManagedProcess: compatRequiresManaged \}\)/);
+});
+
+test('no Helper-launch path bypasses the gate: only the guarded spawn call exists', () => {
+  const hostlink = readFileSync(join(import.meta.dirname, '..', 'src', 'hostlink.js'), 'utf8');
+  const launches = (hostlink.match(/this\.spawnProcess\(/g) || []).length;
+  assert.equal(launches, 1, 'exactly one Helper launch site may exist');
+  const guardAt = hostlink.indexOf('MANAGED_PROCESS_REQUIRED');
+  const launchAt = hostlink.indexOf('this.spawnProcess(');
+  assert.ok(guardAt > 0 && guardAt < launchAt, 'the guard must precede the only launch site');
+});

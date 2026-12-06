@@ -9,7 +9,7 @@
 | 全量 `npm test` | 176 | 174 | 0 | 2 | `test-results/remediation-npm-test-final.log` |
 | Mute 重试（T01） | 7 | 7 | 0 | 0 | `node --test test/mute-retry-journal.test.js` |
 | 受管 owner（T03） | 4 | 4 | 0 | 0 | `node --test test/managed-owner.test.js` |
-| Diagnostics（T04） | 5 | 5 | 0 | 0 | `node --test test/diagnostics-dto.test.js` |
+| Diagnostics（T04） | 4 | 4 | 0 | 0 | `node --test test/diagnostics-dto.test.js` |
 | 导航/Profile 策略 | 5 | 5 | 0 | 0 | `test/g5-profile-policy.test.js`（含门控断言） |
 | hostlink ctrl（T08） | 2 | 2 | 0 | 0 | `test/ctrl-path-regression.test.js` |
 | 打包 `test:pack` | 7 | 7 | 0 | 0 | `test-results/remediation-pack-final.log` |
@@ -36,7 +36,7 @@ Error: EISDIR: illegal operation on a directory, read
     at Module.createRuntimeResolution (...:1554)
 ```
 
-根因：`dsh-app-boot` 需要枚举完整 DSH 安装域（`node_modules` 全量包清单）。本机只有打包 ASAR（459,372,732 B / 20,564 文件），未复制成真实安装树；shim 锚点无法满足其枚举契约。**这是环境/安装树缺失导致的 BLOCKED，不是被测代码缺陷，也不代表 Loader 可用。**
+根因：`dsh-app-boot` 需要枚举完整 DSH 安装域（`node_modules` 全量包清单）。本机只有打包 ASAR（459,372,732 B / 20,564 文件），未复制成真实安装树；shim 锚点无法满足其枚举契约。补齐隔离 profile 的 `package.json`/`cordis.patch.yml` 后，release-loader 仍停在同一处（`EISDIR at dsh-app-boot/lib/index.js:1489`）。**这是环境/安装树缺失导致的 BLOCKED，不是被测代码缺陷，也不代表 Loader 可用。**
 
 ## 失败修复记录（同一轮内）
 
