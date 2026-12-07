@@ -6,6 +6,7 @@ import { homedir, tmpdir } from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { HelperSupervisor, SupervisorError, HELPER_METADATA_FILE, HELPER_PROTOCOL_MIN, HELPER_PROTOCOL_MAX, createWindowsProcessPathInspector } from './helper-supervisor.js';
+import { PipeClient, PIPE_PROTOCOL } from './pipe-client.js';
 import { assertIpcRoot, defaultIpcBases, IpcRootError } from './ipc-root.js';
 const pluginDir = dirname(dirname(fileURLToPath(import.meta.url)));
 export const HOST_EXE = process.platform === 'win32'
@@ -129,7 +130,7 @@ function withAbort(promise, signal) {
 export class HostLink {
   constructor(options = {}) {
     const { root = RUNTIME_DIR, exe = HOST_EXE, clock = Date.now, spawnProcess = spawn, platform = process.platform,
-      readyTimeoutMs = 10000, receiptTimeoutMs = 5000, shutdownTimeoutMs = 5000, isAlive = alive, log = () => {}, navigationSupported = false, requireManagedProcess = false,
+      readyTimeoutMs = 10000, receiptTimeoutMs = 5000, shutdownTimeoutMs = 5000, isAlive = alive, log = () => {}, navigationSupported = false, pipeClientFactory, requireManagedProcess = false,
       supervisor, supervisorRoot, metadataPath = BUNDLED_HOST_METADATA, processPathInspector, protocolVersion, protocolMin = HELPER_PROTOCOL_MIN, protocolMax = HELPER_PROTOCOL_MAX,
       aclVerifier, requireAclVerified = platform === 'win32' && options.allowUnverifiedTestHelper !== true, profileKey = IPC_PROFILE_KEY } = options;
     this.root = resolve(root); this.exe = resolve(exe); this.clock = clock; this.spawnProcess = spawnProcess; this.platform = platform;
@@ -137,8 +138,8 @@ export class HostLink {
     this.profileKey = profileKey; this.aclVerifier = aclVerifier; this.requireAclVerified = requireAclVerified;
     this.readyTimeoutMs = readyTimeoutMs; this.receiptTimeoutMs = receiptTimeoutMs; this.shutdownTimeoutMs = shutdownTimeoutMs;
     this.isAlive = isAlive; this.log = log; this.launching = null; this.child = null; this.disposed = false;
-    this.disposal = null; this.lastState = null; this.auditions = new Set(); this.soundControls = new Map(); this.navigationSupported = navigationSupported;
-    this.navigationSupported = navigationSupported;
+    this.disposal = null; this.lastState = null; this.auditions = new Set(); this.soundControls = new Map(); this.navigationSupported = navigationSupported; this.pipeClientFactory = pipeClientFactory ?? (this.platform === 'win32' && !this.testBypass ? (o => new PipeClient(o)) : null); this.pipes = null; this.pendingControls = [];
+    this.navigationSupported = navigationSupported; this.pipeClientFactory = pipeClientFactory ?? (this.platform === 'win32' && !this.testBypass ? (o => new PipeClient(o)) : null); this.pipes = null; this.pendingControls = [];
     // A managed owner is the only way to prove the Helper range exited. When the
     // deployment requires it, a raw default spawn is refused before any process starts.
     this.requireManagedProcess = requireManagedProcess === true;
@@ -371,7 +372,12 @@ export class HostLink {
       let child, adopted = false, startError;
       try {
       if (this.requireManagedProcess && !this.hasManagedLauncher) throw new SupervisorError('MANAGED_PROCESS_REQUIRED', 'A managed subprocess owner is required to launch the Helper; raw spawning cannot prove the process range exited');
-        child = this.spawnProcess(executable, [this.root], { stdio: 'ignore', windowsHide: true, detached: false });
+      // Exactly one control plane must be live. When the authenticated pipe is
+      // enabled the Helper ignores the file directory; otherwise the Helper must be
+      // told to accept it, because it defaults to refusing unauthenticated control.
+      const args = [this.root];
+      if (!this.pipeControlEnabled()) args.push('--allow-file-control');
+        child = this.spawnProcess(executable, args, { stdio: 'ignore', windowsHide: true, detached: false });
         this.child = child;
         if (child && child.spawnfile && canonical(child.spawnfile) !== canonical(executable)) throw new SupervisorError('PROCESS_IMAGE_MISMATCH', 'Spawned process path does not match verified Helper', { expected: executable, actual: child.spawnfile });
         child.once?.('error', error => { startError = error; }); child.unref?.();
@@ -526,6 +532,14 @@ export class HostLink {
     if (!validEnvelopeToken(requestId) || !validEnvelopeToken(nonce)) return false;
     const replay = this.replayState.ctrl, replayKeyValue = `${requestId}:${nonce}`;
     if (replay.has(replayKeyValue)) return false;
+    // Protocol 4 control messages must travel on the authenticated pipe. The file
+    // directory remains a data channel for queue/state/events; writing a control
+    // frame there would bypass peer authentication entirely.
+    if (this.usesPipeTransport(state)) {
+      const delivered = this.sendPipeControl({ ...payload, deadline: effectiveDeadline });
+      replay.set(replayKeyValue, effectiveDeadline);
+      return delivered;
+    }
     try {
       this.dirs();
       const file = join(this.root, 'ctrl', now + '-' + randomUUID() + '.kv');
@@ -535,6 +549,57 @@ export class HostLink {
       return true;
     } catch (e) { this.report('control-write-failed', { type: payload.type, error: e.message }); return false; }
   }
+  /** Whether the authenticated control pipe is enabled for this deployment. */
+  pipeControlEnabled() { return process.env.DSH_NOTIFIER_PIPE_CONTROL === '1'; }
+  /**
+   * True when the verified Helper speaks protocol 4 and the authenticated channel is
+   * explicitly enabled. The pipe server authenticates the peer (SID + ancestry +
+   * instance); until the end-to-end ack round-trip is proven, the pipe is opt-in and
+   * the working file channel remains the default.
+   */
+  usesPipeTransport(state) {
+    if (!this.pipeControlEnabled()) return false;
+    return this.platform === 'win32' && !this.testBypass && this.pipeClientFactory !== null
+      && state && Number(state.protocol) >= PIPE_PROTOCOL && /^[0-9a-f]{16,32}$/.test(String(state.instance || ''));
+  }
+  pipeClientFor(instance) {
+    if (!this.pipes) this.pipes = new Map();
+    let client = this.pipes.get(instance);
+    if (!client) {
+      client = this.pipeClientFactory({ instance, log: (name, data) => this.report(name, data) });
+      this.pipes.set(instance, client);
+    }
+    return client;
+  }
+  /** Queue one authenticated control frame; the awaited ack is exposed separately. */
+  sendPipeControl(fields) {
+    const instance = fields.instance || this.lastState?.instance;
+    if (!instance) return false;
+    try {
+      const client = this.pipeClientFor(instance);
+      const pending = client.send(fields).then(ack => {
+        if (!ack.ok) this.report('pipe-control-rejected', { type: fields.type, reason: ack.reason || '' });
+        return ack;
+      }).catch(error => {
+        this.report('pipe-control-failed', { type: fields.type, code: error?.code || 'error' });
+        return { ok: false, reason: error?.code || 'pipe-error' };
+      });
+      const list = this.pendingControls || (this.pendingControls = []);
+      if (list.length < 64) list.push(pending);
+      return true;
+    } catch (error) {
+      this.report('pipe-client-failed', { type: fields.type, code: error?.code || 'error' });
+      return false;
+    }
+  }
+  /** Await every queued control ack; used by dispose and by tests. */
+  async drainControls() {
+    const list = this.pendingControls || [];
+    this.pendingControls = [];
+    const results = await Promise.all(list);
+    return results;
+  }
+
   async audition(payload = {}, { signal } = {}) {
     const id = payload.id || randomUUID();
     const path = this.receiptPath(id), state = await this.ready(signal);

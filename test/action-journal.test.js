@@ -12,8 +12,15 @@ test('journal persists state transitions without credentials or user text',t=>{
  const root=fixture(t),j=new ActionJournal(root,{clock:()=>1000});const r=j.reserve(makeEvent(),{generation:'generation-a',action:'mute'});assert.equal(r.created,true);assert.equal(j.markStarted(r.record.key),true);assert.equal(j.markResult(r.record.key,{ok:true,stage:'mute-committed',reason:''}),true);assert.equal(j.markApplied(r.record.key,1500,{ok:true,stage:'mute-committed',reason:''}),true);const files=readdirSync(root).filter(x=>x.endsWith('.json'));assert.equal(files.length,1);const raw=readFileSync(join(root,files[0]),'utf8');assert.doesNotMatch(raw,/password|token|prompt|session content/i);assert.equal(JSON.parse(raw).state,'applied');
 });
 
-test('reopening refuses duplicate execution; unfinished result becomes unknown',t=>{
- const root=fixture(t),first=new ActionJournal(root,{clock:()=>1000}),r=first.reserve(makeEvent(),{generation:'g1',action:'open'}).record;first.markStarted(r.key);first.markResult(r.key,{ok:true,stage:'navigation-submitted'});const second=new ActionJournal(root,{clock:()=>1100});const replay=second.reserve(makeEvent(),{generation:'g2',action:'open'});assert.equal(replay.created,false);assert.equal(replay.record.state,'result-ready');assert.equal(second.recover().length,1);assert.equal(second.read(r.key).state,'unknown');assert.equal(second.read(r.key).id,'card-a');
+test('reopening refuses duplicate execution; durable result-ready survives recovery and is answered from the record',t=>{
+ const root=fixture(t),first=new ActionJournal(root,{clock:()=>1000}),r=first.reserve(makeEvent(),{generation:'g1',action:'open'}).record;first.markStarted(r.key);first.markResult(r.key,{ok:true,stage:'navigation-submitted'});const second=new ActionJournal(root,{clock:()=>1100});const replay=second.reserve(makeEvent(),{generation:'g2',action:'open'});assert.equal(replay.created,false);assert.equal(replay.record.state,'result-ready');assert.equal(second.recover().length,0);assert.equal(second.read(r.key).state,'result-ready');assert.equal(second.read(r.key).id,'card-a');assert.equal(second.read(r.key).outcome.status,'succeeded');
+});
+
+test('reopening fences a result-ready record that lacks a durable outcome',t=>{
+ const root=fixture(t),first=new ActionJournal(root,{clock:()=>1000}),r=first.reserve(makeEvent(),{generation:'g1',action:'open'}).record;first.markStarted(r.key);
+ // simulate a legacy/torn record that reached result-ready without a persisted outcome
+ const file=join(root,r.key+'.json');const torn=JSON.parse(readFileSync(file,'utf8'));torn.state='result-ready';delete torn.outcome;writeFileSync(file,JSON.stringify(torn));
+ const second=new ActionJournal(root,{clock:()=>1100});assert.equal(second.recover().length,1);assert.equal(second.read(r.key).state,'unknown');
 });
 
 test('unresolved side effect is never retried after generation change',t=>{

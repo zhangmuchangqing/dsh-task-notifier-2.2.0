@@ -210,6 +210,7 @@ export class ActionJournal {
     for(const key of [...this.records.keys()]){
       const current=this.fresh(key);
       if(!current||!['prepared','claimed','started','result-ready'].includes(current.state))continue;
+      if(current.state==='result-ready'&&current.outcome&&current.outcome.status!=='unknown')continue;
       const token=current.claimToken;
       if(this.markUnknown(key,'previous-generation-recovery',token)){unknown.push(this.fresh(key));continue;}
       const latest=this.fresh(key);

@@ -51,16 +51,14 @@ export class NotificationEngine {
             // not re-executed. This covers retries after a lost applied event.
             const key=this.actionJournal.keyFor(event);
             record=this.actionJournal.read(key);
-            if (record?.state === 'applied') {
+            // result-ready after a crash: the business result is durable, so the replay
+            // is answered from the record (at-most-once result delivery, never re-execution).
+            if (record?.state === 'applied' || record?.state === 'result-ready') {
               const ok=record.outcome?.status === 'succeeded';
-              return {ok,stage:record.outcome?.stage||'',reason:record.outcome?.reason||'duplicate-already-applied'};
+              return {ok,stage:record.outcome?.stage||'',reason:record.outcome?.reason||(ok?'':'duplicate-already-applied')};
             }
             if (!record) record=this.actionJournal.reserve(event,{generation:this.epoch.generation,action}).record;
             if (record.state === 'unknown') return {ok:false,reason:'action-unknown'};
-            if (record.state === 'applied') {
-              const ok=record.outcome?.status === 'succeeded';
-              return {ok,stage:record.outcome?.stage||'',reason:record.outcome?.reason||'duplicate-already-applied'};
-            }
             if (record.state !== 'prepared' || record.action !== action || record.deadline !== Number(attempt.deadline))
               return {ok:false,reason:'already-started'};
             const owner=`${this.epoch.generation}:${attempt.attemptId}:${randomUUID()}`;

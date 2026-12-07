@@ -21,7 +21,7 @@ function write(root, directory, message) {
  writeAtomic(path, stringifyKv({ instance, deadline: Date.now() + 12000, ...(directory === 'queue' ? { isTest: 1 } : {}), ...message }));
  return path;
 }
-function launch(r){const p=spawn(exe,[r],{stdio:'inherit',windowsHide:true});children.push(p);p.on('error',e=>{p.failure=e;});return p;}
+function launch(r){const p=spawn(exe,[r,'--allow-file-control'],{stdio:'inherit',windowsHide:true});children.push(p);p.on('error',e=>{p.failure=e;});return p;}
 async function restart(root,oldChild) {
  const before=read(root);
  write(root,'ctrl',{type:'exit'});

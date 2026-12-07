@@ -4,6 +4,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $manifestPath = Join-Path $root 'package.json'
 $hostSource = Join-Path $root 'host\NotifierHost.cs'
 $probeSource = Join-Path $root 'host\WindowProbe.cs'
+$pipeSource = Join-Path $root 'host\PipeControl.cs'
 $manifest = Get-Content -Raw -LiteralPath $manifestPath | ConvertFrom-Json
 if ($OutputName -notmatch '^[a-zA-Z0-9_.-]+\.exe$') { throw 'OutputName must be an exe basename' }
 $versionMatch = [regex]::Match([string]$manifest.version, '^(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)(?:[-+].*)?$')
@@ -29,7 +30,7 @@ using System.Reflection;
 "@
 Set-Content -LiteralPath $assemblyInfo -Value $assemblySource -Encoding Ascii
 try {
-  & $csc /nologo /target:winexe /optimize+ /warnaserror+ ('/out:' + $stagedExe) /r:System.Windows.Forms.dll /r:System.Drawing.dll $assemblyInfo $hostSource $probeSource
+  & $csc /nologo /target:winexe /optimize+ /warnaserror+ ('/out:' + $stagedExe) /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Security.dll $assemblyInfo $hostSource $probeSource $pipeSource
   if ($LASTEXITCODE -ne 0) { throw ('Host compilation failed: ' + $LASTEXITCODE) }
   # Framework csc 14.8 has no /deterministic switch and stamps two volatile fields
   # (COFF TimeDateStamp + CLI MVID). Pin both to a seed derived from the exact

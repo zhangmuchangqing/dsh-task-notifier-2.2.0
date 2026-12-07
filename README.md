@@ -24,7 +24,7 @@ Windows Desktop 通知插件，提供三种通知事件：`chat.completed`（回
     "advanced": { "historyLimit": 200 }
   },
   "eventKinds": ["chat.completed", "chat.failed", "task.confirmationRequired"],
-  "helperProtocol": { "min": 3, "max": 3 },
+  "helperProtocol": { "min": 4, "max": 4 },
   "navigationProtocol": 3,
   "settingsRoutes": ["GET /api/task-notifier/config", "GET /api/task-notifier/history", "GET /api/task-notifier/status", "POST /api/task-notifier/clear", "POST /api/task-notifier/config-save", "POST /api/task-notifier/replay", "POST /api/task-notifier/test"],
   "navigationRoutes": ["POST /api/task-notifier/navigation/claim", "POST /api/task-notifier/navigation/poll", "POST /api/task-notifier/navigation/release", "POST /api/task-notifier/navigation/result"],

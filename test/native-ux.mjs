@@ -22,7 +22,7 @@ async function receipt(id){return until(()=>{try{return kv(readFileSync(join(roo
 async function add(id,extra={}){write('queue',{id,key:id,title:'Isolated process test',durationMs:0,isTest:1,...extra});return receipt(id);}
 async function clear(){write('ctrl',{type:'clear'});await until(()=>read().cards==='0');}
 async function check(name,fn){try{await fn();checks.push({name,pass:true});console.log('PASS',name);}catch(e){checks.push({name,pass:false,error:e.stack});throw e;}}
-config();const child=spawn(artifact.exe,[root],{stdio:'inherit',windowsHide:true});
+config();const child=spawn(artifact.exe,[root,'--allow-file-control'],{stdio:'inherit',windowsHide:true});
 const exited=once(child,'exit');
 try{
  const state = await until(() => { const value = read(); return value.pid === String(child.pid) && +value.pumpCount > 0 ? value : null; });

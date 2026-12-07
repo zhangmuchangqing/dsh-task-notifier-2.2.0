@@ -666,6 +666,7 @@ namespace DshNotify
         private readonly string eventDir;
         private readonly string configPath;
         private readonly string statePath;
+        private readonly PipeControl controlPipe;
         private readonly List<Card> cards = new List<Card>();
         private readonly Dictionary<string, DshWindow.FocusOperation> focusOperations = new Dictionary<string, DshWindow.FocusOperation>();
         // A resend can recover a missing applied ACK without re-applying the result.
@@ -760,6 +761,13 @@ namespace DshNotify
 
             lastActive = Native.Now();
             WriteState();
+
+            // Protocol 4 control plane. The server authenticates the connecting process
+            // (SID + ancestry) before accepting a frame, so a same-user writer can no
+            // longer forge an exit or an action result.
+            controlPipe = new PipeControl(root, instance);
+            Program.HostInstanceForPipe = instance;
+            controlPipe.Start();
         }
 
         public string RootDir { get { return Path.GetDirectoryName(queueDir); } }
@@ -1311,6 +1319,14 @@ namespace DshNotify
                 sb.Append("sampleMs=").Append(sample.SampleMs).Append('\n');
                 sb.Append("updatedAt=").Append(Native.UtcNow()).Append('\n');
                 sb.Append("protocol=").Append(Program.ProtocolVersion).Append('\n');
+                PipeControl pipe = controlPipe;
+                sb.Append("pipeConnects=").Append(pipe == null ? 0 : pipe.Connects).Append('\n');
+                sb.Append("pipeRejected=").Append(pipe == null ? 0 : pipe.Rejected).Append('\n');
+                sb.Append("pipeApplied=").Append(pipe == null ? 0 : pipe.Applied).Append('\n');
+                sb.Append("pipeAcks=").Append(pipe == null ? 0 : pipe.AckWritten).Append('\n');
+                sb.Append("pipeRejectReason=").Append(Kv.Escape(pipe == null ? "" : pipe.LastRejectReason)).Append('\n');
+                sb.Append("pipeName=").Append(Kv.Escape(pipe == null ? "" : pipe.Name)).Append('\n');
+                sb.Append("pipeFault=").Append(Kv.Escape(pipe == null ? "" : pipe.LastFault)).Append('\n');
                 sb.Append("processStartTime=").Append(Program.ProcessStartMs).Append('\n');
                 sb.Append("helperVersion=").Append(typeof(Program).Assembly.GetName().Version.ToString(3)).Append('\n');
                 sb.Append("imagePath=").Append(Kv.Escape(Program.ImagePath)).Append('\n');
@@ -1353,6 +1369,7 @@ namespace DshNotify
         private bool stopping;
         private void Shutdown()
         {
+            try { if (controlPipe != null) controlPipe.Stop(); } catch { }
             if (stopping) return;
             stopping = true;
             tickTimer.Stop(); pollTimer.Stop(); stateTimer.Stop();
@@ -1389,6 +1406,30 @@ namespace DshNotify
             foreach (string key in appliedActions.Where(pair => pair.Value.Deadline <= now).Select(pair => pair.Key).ToList()) appliedActions.Remove(key);
         }
 
+        /// Shared dispatch for authenticated pipe frames. Returns whether the message
+        /// produced an applied mutation; the reply carries the reason when it did not.
+        private bool DispatchControl(Dictionary<string, string> d, long deadline, out string reason)
+        {
+            reason = "";
+            string type = Kv.Get(d, "type", "");
+            if (type == "clear") { ClearCards(); return true; }
+            if (type == "action-result") { ActionResult(d); return true; }
+            if (type == "play-sound") { PlaySoundCommand(d, deadline); return true; }
+            if (type == "dismiss")
+            {
+                string id = Kv.Get(d, "id", "");
+                if (!System.Text.RegularExpressions.Regex.IsMatch(id, "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")) { reason = "id-invalid"; return false; }
+                Card card = cards.FirstOrDefault(delegate(Card c) { return c.Id == id; });
+                if (card == null) { reason = "card-not-found"; return false; }
+                Dismiss(card);
+                return true;
+            }
+            if (type == "reload") { ReloadConfiguration(true); WriteState(); return true; }
+            if (type == "exit") { Shutdown(); return true; }
+            reason = "unsupported-type";
+            return false;
+        }
+
         private void Pump()
         {
             if (stopping || IsDisposed) return;
@@ -1398,7 +1439,7 @@ namespace DshNotify
             {
                 // Lifecycle commands outrank delivery work: with a large or unreadable queue
                 // backlog the shutdown request would otherwise expire before it is seen.
-                string[] urgent = Directory.GetFiles(ctrlDir, "*.kv");
+                string[] urgent = Program.AllowFileControl ? Directory.GetFiles(ctrlDir, "*.kv") : new string[0];
                 Array.Sort(urgent, StringComparer.Ordinal);
                 foreach (string f in urgent.Take(32))
                 {
@@ -1435,7 +1476,33 @@ namespace DshNotify
                     }
                 }
 
-                string[] ctrls = Directory.GetFiles(ctrlDir, "*.kv");
+                // Protocol 4: authenticated control messages from the named pipe. Each
+                // frame is acknowledged on the connection it arrived on, and only after
+                // the mutation succeeded, so a client can distinguish applied from lost.
+                Dictionary<string, string> pipeMessage;
+                string pipeRequestId;
+                IntPtr pipeConnection;
+                while (controlPipe != null && controlPipe.TryTake(out pipeMessage, out pipeRequestId, out pipeConnection))
+                {
+                    bool pipeOk = false;
+                    string pipeReason = "";
+                    try
+                    {
+                        if (Kv.Get(pipeMessage, "instance", "") != instance) pipeReason = "instance-mismatch";
+                        else
+                        {
+                            long pipeDeadline;
+                            if (!long.TryParse(Kv.Get(pipeMessage, "deadline", ""), out pipeDeadline) || pipeDeadline < Native.UtcNow()) pipeReason = "expired";
+                            else pipeOk = DispatchControl(pipeMessage, pipeDeadline, out pipeReason);
+                        }
+                    }
+                    catch (Exception ex) { pipeReason = "pipe-dispatch-failed"; WriteError("pipe: " + ex.GetType().Name); }
+                    controlPipe.Ack(pipeConnection, pipeRequestId, pipeOk, pipeReason);
+                    controlPipe.Applied++;
+                    lastActive = Native.Now();
+                }
+
+                string[] ctrls = Program.AllowFileControl ? Directory.GetFiles(ctrlDir, "*.kv") : new string[0];
                 Array.Sort(ctrls, StringComparer.Ordinal);
                 foreach (string f in ctrls.Take(32))
                 {
@@ -1487,8 +1554,12 @@ namespace DshNotify
 
     internal static class Program
     {
-        internal const int ProtocolVersion = 3;
+        internal const int ProtocolVersion = 4;
         // Wall-clock start time of this process, used to tell a reused PID from the original.
+        // The pipe server must reject frames addressed to a different host instance.
+        internal static string HostInstanceForPipe = "";
+        internal static bool AllowFileControl = false;
+
         internal static readonly long ProcessStartMs = (long)(System.Diagnostics.Process.GetCurrentProcess().StartTime.ToUniversalTime()
             - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds;
         internal static readonly string ImagePath = Application.ExecutablePath;
@@ -1519,6 +1590,12 @@ namespace DshNotify
             string root = args.Length > 0
                 ? args[0]
                 : Path.Combine(Path.GetTempPath(), "dsh-task-notifier");
+            // Protocol 4 authenticates control traffic over the named pipe. The legacy
+            // file channel is unauthenticated by construction, so it is only honoured
+            // when a caller explicitly opts in (isolated tests / diagnostics).
+            Program.AllowFileControl = false;
+            for (int i = 0; i < args.Length; i++) if (args[i] == "--allow-file-control") Program.AllowFileControl = true;
+
 
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);

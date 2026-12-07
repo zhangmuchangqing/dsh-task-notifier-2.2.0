@@ -10,8 +10,8 @@ import { arch, platform } from 'node:process';
 import { findRedirectedComponent } from './ipc-root.js';
 
 export const HELPER_METADATA_SCHEMA_VERSION = 1;
-export const HELPER_PROTOCOL_MIN = 3;
-export const HELPER_PROTOCOL_MAX = 3;
+export const HELPER_PROTOCOL_MIN = 4;
+export const HELPER_PROTOCOL_MAX = 4;
 export const HELPER_METADATA_FILE = 'dsh-notifier-host.metadata.json';
 const MAX_HELPER_BYTES = 256 * 1024 * 1024;
 const HASH_RE = /^[0-9a-f]{64}$/i;

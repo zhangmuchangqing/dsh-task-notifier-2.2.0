@@ -1,24 +1,24 @@
 {
-  "schemaVersion": 1,
-  "pluginVersion": "2.2.0",
-  "helperVersion": "2.2.0",
-  "protocol": {
-    "min": 3,
-    "max": 3
-  },
-  "platform": "win32",
-  "architecture": "anycpu",
-  "executable": "dsh-notifier-host.exe",
-  "sha256": "E9255060836A4F84E5D84B655BC533B15C79D2BE6D2EC063027BF7EC652A8A26",
-  "size": 56320,
-  "provenance": {
-    "schemaVersion": 1,
-    "trust": "file-hash-only",
-    "sources": {
-      "host/NotifierHost.cs": "B7EF23D3B9B00C382991E3922E50D252989960E89E5DF09E07B01B28458090BB",
-      "host/WindowProbe.cs": "B3D3F1DF8FC13D65810D8D8BD7D976FCCAD5A5081A773875B1DF142E377E0613",
-      "scripts/build-host.ps1": "806FE1B2C7BFBC7802A2B783197C1A18F4D3000425A6F082720E0E547E4EB3F9"
-    },
-    "toolchain": "csc 14.8.10001.0 (.NET Framework 4.x, AnyCPU Winexe)"
-  }
+    "schemaVersion":  1,
+    "pluginVersion":  "2.2.0",
+    "helperVersion":  "2.2.0",
+    "protocol":  {
+                     "min":  4,
+                     "max":  4
+                 },
+    "platform":  "win32",
+    "architecture":  "anycpu",
+    "executable":  "dsh-notifier-host.exe",
+    "sha256":  "943E1726EF3DFA1688BADD0D8CA07BCD7E30E7000CC12004C8303B974E02F335",
+    "size":  68096,
+    "provenance":  {
+                       "schemaVersion":  1,
+                       "trust":  "file-hash-only",
+                       "sources":  {
+                                       "host/NotifierHost.cs":  "4F5F3A916B62B00461CAA8FDF09695B3847AC37B0649146CDB29FA419C7CB372",
+                                       "host/WindowProbe.cs":  "B3D3F1DF8FC13D65810D8D8BD7D976FCCAD5A5081A773875B1DF142E377E0613",
+                                       "scripts/build-host.ps1":  "AE89153A114680EC67A6958FE93C785DC362C9AEE64CD855FF51BEE8751B6E6B"
+                                   },
+                       "toolchain":  "csc 14.8.10001.0 (.NET Framework 4.x, AnyCPU Winexe)"
+                   }
 }
