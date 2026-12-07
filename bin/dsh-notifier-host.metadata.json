@@ -9,8 +9,8 @@
     "platform":  "win32",
     "architecture":  "anycpu",
     "executable":  "dsh-notifier-host.exe",
-    "sha256":  "943E1726EF3DFA1688BADD0D8CA07BCD7E30E7000CC12004C8303B974E02F335",
-    "size":  68096,
+    "sha256":  "8595B2EF6EC2318B514E6AFACAF64ACEDB1DE099F2EF691A56852670D36D920C",
+    "size":  67584,
     "provenance":  {
                        "schemaVersion":  1,
                        "trust":  "file-hash-only",
