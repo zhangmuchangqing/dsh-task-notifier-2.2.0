@@ -85,7 +85,22 @@ test('a frame addressed to another instance is refused and recorded', async t =>
   await once(child, 'exit');
 });
 
-test('ack round-trip', { skip: 'OPEN G7-21: server applies the control but its reply write fails with ERROR_NO_DATA; see G7-PROTOCOL-V4 §5' }, async () => {
-  // Deliberately not executed: the defect is documented, not hidden behind a weaker assertion.
-  assert.ok(true);
+test('ack round-trip: the authenticated pipe delivers a request and its correlated ack', async t => {
+  const { root, child } = boot('ack');
+  t.after(() => { try { child.kill(); } catch { } try { rmSync(root, { recursive: true, force: true }); } catch { } });
+  const snapshot = await ready(root);
+  const client = new PipeClient({ instance: snapshot.instance, connectTimeoutMs: 5000 });
+  try {
+    await client.open();
+    assert.equal(client.authed, true);
+    const ack = await client.send({ type: 'reload', deadline: String(Date.now() + 12000) }, { timeoutMs: 8000 });
+    assert.equal(ack.ok, true, 'the applied mutation must be acknowledged: ' + JSON.stringify(ack));
+    const audit = await until(() => { const s = kvRead(join(root, 'state.kv')); return s && Number(s.pipeAcks) > 0 ? s : null; });
+    assert.equal(Number(audit.pipeAcks), 1, 'the server must have written exactly one ack');
+    assert.equal(Number(audit.pipeApplied), 1);
+    assert.equal(audit.pipeFault, '', 'no pipe fault expected on a clean round-trip');
+  } finally { client.close(); }
+  stopFileControl(root, snapshot.instance);
+  await once(child, 'exit');
+  assert.equal(child.exitCode, 0);
 });

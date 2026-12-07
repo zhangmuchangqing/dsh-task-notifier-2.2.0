@@ -44,6 +44,7 @@ namespace DshNotify
         private const uint TH32CS_SNAPPROCESS = 0x00000002;
         private const int MaxPayload = 65536;
         private const int MaxRequests = 64;
+        private const int AckTimeoutMs = 5000;
 
         [StructLayout(LayoutKind.Sequential)]
         private struct SECURITY_ATTRIBUTES { public int nLength; public IntPtr lpSecurityDescriptor; public bool bInheritHandle; }
@@ -140,8 +141,7 @@ namespace DshNotify
         public string LastRejectReason = "";
         public long Applied;
         public long AckWritten;
-        private readonly Dictionary<IntPtr, Writer> writers = new Dictionary<IntPtr, Writer>();
-        private readonly object outbox = new object();
+        private readonly Dictionary<string, string> pendingAcks = new Dictionary<string, string>();
         public string LastFault = "";
 
         public PipeControl(string root, string instance)
@@ -168,6 +168,7 @@ namespace DshNotify
         public void Stop()
         {
             stopping = true;
+            lock (ackGate) { Monitor.PulseAll(ackGate); }
             try { if (activePipe != IntPtr.Zero) CloseHandle(activePipe); } catch { }
             try { if (thread != null) thread.Join(500); } catch { }
         }
@@ -188,12 +189,10 @@ namespace DshNotify
         /// Acknowledges the request on the connection that produced it.
         public int PendingCount { get { lock (gate) { return pending.Count; } } }
 
+        /// Acknowledges the request from the UI thread. The ack text is stored under
+        /// the request id and the pipe thread (which owns all pipe I/O) writes it.
         public void Ack(IntPtr connection, string requestId, bool ok, string reason)
         {
-            // Replies are queued to the writer thread that owns that connection. Writing
-            // from the UI thread while the reader thread is blocked on ReadFile is not
-            // reliable for byte-mode pipes, and a lost ack turns an applied mutation into
-            // an unobservable one.
             try
             {
                 StringBuilder sb = new StringBuilder();
@@ -201,50 +200,31 @@ namespace DshNotify
                 sb.Append("requestId=").Append(Kv.Escape(requestId)).Append('\n');
                 sb.Append("ok=").Append(ok ? "1" : "0").Append('\n');
                 sb.Append("reason=").Append(Kv.Escape(reason ?? "")).Append('\n');
-                lock (outbox)
+                lock (ackGate)
                 {
-                    Writer writer;
-                    if (!writers.TryGetValue(connection, out writer)) { LastFault = "ack:no-writer"; return; }
-                    writer.Add(sb.ToString());
+                    pendingAcks[requestId] = sb.ToString();
+                    Monitor.PulseAll(ackGate);
                 }
             }
             catch (Exception ex) { LastFault = "ack: " + ex.GetType().Name; }
         }
 
-        private sealed class Writer
+        /// Waits on the pipe thread for the UI thread to produce the ack for one
+        /// request. Returns null when stopping or the timeout expires.
+        private string WaitAck(string requestId, int timeoutMs)
         {
-            private readonly Action<bool, string> report;
-            private readonly IntPtr pipe;
-            private readonly Queue<string> queue = new Queue<string>();
-            private readonly object gate = new object();
-            private volatile bool stopping;
-            private readonly Thread thread;
-            public Writer(IntPtr handle, Action<bool, string> report)
+            lock (ackGate)
             {
-                pipe = handle;
-                this.report = report;
-                thread = new Thread(Run);
-                thread.IsBackground = true;
-                thread.Name = "dsh-notifier-control-writer";
-                thread.Start();
-            }
-            public void Add(string text) { lock (gate) { queue.Enqueue(text); Monitor.PulseAll(gate); } }
-            public void Stop() { stopping = true; lock (gate) { Monitor.PulseAll(gate); } try { thread.Join(300); } catch { } }
-            private void Run()
-            {
-                while (!stopping)
+                string text;
+                if (pendingAcks.TryGetValue(requestId, out text)) { pendingAcks.Remove(requestId); return text; }
+                long deadline = Native.UtcNow() + timeoutMs;
+                while (Native.UtcNow() < deadline)
                 {
-                    string text;
-                    lock (gate)
-                    {
-                        while (queue.Count == 0 && !stopping) Monitor.Wait(gate, 100);
-                        if (queue.Count == 0) { if (stopping) return; continue; }
-                        text = queue.Dequeue();
-                    }
-                    bool ok = WriteFrame(pipe, text);
-                    int err = ok ? 0 : Marshal.GetLastWin32Error();
-                    report(ok, ok ? "" : "ack-write-" + err);
+                    Monitor.Wait(ackGate, 50);
+                    if (stopping) return null;
+                    if (pendingAcks.TryGetValue(requestId, out text)) { pendingAcks.Remove(requestId); return text; }
                 }
+                return null;
             }
         }
 
@@ -307,14 +287,8 @@ namespace DshNotify
 
         private void Serve(IntPtr pipe)
         {
-            Writer writer = new Writer(pipe, delegate(bool ok, string fault) { if (ok) Interlocked.Increment(ref AckWritten); else LastFault = fault; });
-            lock (outbox) { writers[pipe] = writer; }
             try { ServeInner(pipe); }
-            finally
-            {
-                writer.Stop();
-                lock (outbox) { writers.Remove(pipe); }
-            }
+            catch (Exception ex) { LastFault = "serve: " + ex.GetType().Name; }
         }
 
         private void ServeInner(IntPtr pipe)
@@ -350,6 +324,24 @@ namespace DshNotify
                     pending.Enqueue(request);
                     Console.Error.WriteLine("pipe:enqueue " + Kv.Get(message, "type", "") + " pending=" + pending.Count);
                 }
+                // All pipe I/O happens on this thread. Writing the ack here — after the
+                // UI thread processed the request — is what makes the write reliable: a
+                // WriteFile from a second thread raced with this thread's blocked
+                // ReadFile on the same handle and failed with ERROR_NO_DATA (232).
+                string ack = WaitAck(requestId, AckTimeoutMs);
+                if (ack == null)
+                {
+                    if (stopping) return;
+                    ack = "type=control-ack\nrequestId=" + Kv.Escape(requestId) + "\nok=0\nreason=ack-timeout\n";
+                }
+                if (!WriteFrame(pipe, ack))
+                {
+                    int err = Marshal.GetLastWin32Error();
+                    LastFault = "ack-write-" + err;
+                    Console.Error.WriteLine("pipe:writefail err=" + err);
+                    return; // the connection is broken; the client will reconnect
+                }
+                Interlocked.Increment(ref AckWritten);
             }
         }
 
