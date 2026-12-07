@@ -58,13 +58,26 @@ V1 timeoutMs、dedupeMs、sound:boolean、mutedSessionIds 与旧事件键继续�
 
 ## Helper、存储与已知限制
 
-Supervisor 以包内 metadata 为信任起点，核对 SHA-256、字节数、PE/CLR 架构、平台、协议范围和运行镜像路径，再采用版本/哈希目录。协议目标为 3；旧平铺 EXE 的存在、mtime 或相同大小不构成信任。新版本健康确认前不把准备完成当激活完成；只有包内可信清单允许且再次验证通过的兼容版本才可回退，无可信版本就失败。哈希不是发布者签名，也不能防御能改写整个用户包和清单的同用户代码。
+Supervisor 以包内 metadata 为信任起点，核对 SHA-256、字节数、PE/CLR 架构、平台、协议范围和运行镜像路径，再采用版本/哈希目录。协议目标为 4；旧平铺 EXE 的存在、mtime 或相同大小不构成信任。新版本健康确认前不把准备完成当激活完成；只有包内可信清单允许且再次验证通过的兼容版本才可回退，无可信版本就失败。哈希不是发布者签名，也不能防御能改写整个用户包和清单的同用户代码。
 
 本地候选验证必须使用候选 EXE、metadata 和独立的 Supervisor/IPC/data 根；显式测试路径可以绕过生产默认 Supervisor，所以 raw-spawn 测试成功不代表生产受管启动链已通过。版本化安装、锁定、磁盘满、安装中断和新版本失败后的恢复需要对应故障注入，不能从文件复制成功推断通过。
 
 持久数据默认位于 `DSH_HOME/task-notifier/<profile-hash>`；IPC 默认位于 `DSH_HOME/task-notifier/<profile-hash>/ipc/<profile-hash>/protocol-3`，可用 `DSH_NOTIFIER_DATA_DIR` / `DSH_NOTIFIER_RUNTIME_DIR` 隔离。
 
 **安全模型（不要高估）：** 这里的“IPC”是同一用户共享目录中的小型 KV 文件投递，**不是** Named Pipe 或套接字，**没有对端身份认证**。实例 ID、卡片 ID、尝试 ID 只用于**关联**（防串线和重复执行），不能当作凭据：任何能写该目录的进程都能写这些文件。启动时会校验 IPC 根不是重解析点、规范化路径稳定、位于允许的基目录内，并在诊断中如实报告 ACL 依据（用户私有位置或未验证）。这不构成跨用户隔离的证明，也不应存放额外会话正文。
+## 版本兼容与安装
+
+本版本使用 **协议 4**（Named Pipe 控制通道），与旧版本使用的协议 3 **不兼容**。不支持从 protocol 3 直接升级。
+
+**不要直接覆盖安装。** 应先卸载旧版本，确认旧 Helper 进程已退出，再全新安装本版本。
+
+安装 2.2.0 后，以下用户数据将自动保留（位于 `DSH_HOME/task-notifier/` 目录，不随协议变更）：
+
+- 通知历史（`notifications-v2.jsonl`）
+- 静音配置（DSH 配置文件）
+- Action Journal（`actions-v1/`）
+
+卸载旧版本不会自动删除这些数据。如需备份，可复制 `DSH_HOME/task-notifier/` 目录。完整安装政策见 [INSTALLATION-COMPATIBILITY-POLICY](docs/INSTALLATION-COMPATIBILITY-POLICY.md)。
 
 - History 默认 200 条、可配 20–2000，单条 8 KiB、快照 4 MiB，原子替换并用排他锁；崩溃遗留锁不会被自动抢占，需确认无写者后人工恢复。
 - 绘制/关闭证据只对**本进程已验证过的** Helper 实例和 PID 成立。重启后残留的回执不会被当作绘制证明；跨实例的事件会被跳过并保留在磁盘上供检查，不会被删除或采信。
