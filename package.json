@@ -1,6 +1,6 @@
 {
   "name": "dsh-task-notifier",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "private": true,
   "description": "Desktop notifications for DSH replies, failures and approvals, with live settings and delivery history.",
   "type": "module",

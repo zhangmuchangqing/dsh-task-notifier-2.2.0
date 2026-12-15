@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "通知提醒",
-    "description": "设置任务与回复通知，在设置页预览样式、手动发送真实原生测试通知并查看送达历史。精确托盘状态尚未验证，此页禁用仅托盘模式；实际原生显示与声音取决于本机 Host 能力。"
+    "description": "设置会话回复、失败与待处理审批提醒，预览样式并查看送达历史。没有独立任务看板事件适配器；仅托盘模式不可选；实际显示和声音取决于本机 Host 能力。"
   },
   "ui": {
     "title": "通知提醒",
@@ -60,8 +60,8 @@
     "dedupeMs": "去重窗口（毫秒）",
     "idleMinutes": "常驻进程空闲退出时间（分钟）",
     "stackLimit": "同时显示通知数",
-    "sound": "声音",
-    "soundEnabled": "启用声音",
+    "sound": "提示音",
+    "soundEnabled": "启用提示音",
     "scheme": "声音方案",
     "semantic": "经典电子",
     "system": "系统声音",
@@ -84,9 +84,9 @@
     "debug": "调试",
     "preview": "外观预览",
     "previewNote": "页内示例仅演示草稿的宽度、不透明度与边框，跟随页面主题；并非原生渲染器，也不证明通知已显示。",
-    "previewTitle": "任务完成",
-    "previewBody": "示例会话 · 任务已结束",
-    "previewSuggestion": "相关的失败建议会显示在这里。",
+    "previewTitle": "回复失败",
+    "previewBody": "示例会话 · 连接超时",
+    "previewSuggestion": "建议：检查网络连接后重试。",
     "test": "测试与诊断",
     "testNote": "测试使用已保存的 Host 偏好，而非当前草稿。原生外观、声音与窗口唤起取决于 Host 已实现的支持；未提供的操作会报错，请求排队不等于已经显示。",
     "testKind": "测试事件",
@@ -142,13 +142,13 @@
     "forbidden": "DSH Host 拒绝访问（403）。",
     "networkError": "无法连接到受认证的 DSH Host。",
     "invalidNumber": "请输入显示范围内的有效数值。",
-    "wood": "Leap 完成音 + 柔和提醒",
+    "wood": "轻木",
     "previewSuccess": "试听完成",
     "previewError": "试听失败",
     "previewWarn": "试听待确认",
     "moreSettings": "更多设置",
-    "presetNote": "预设会同时调整提醒时机、通知事件和外观。",
-    "notifications": "通知",
+    "presetNote": "预设会同时更改提醒时机、事件、外观、交互、声音和运行设置。",
+    "notifications": "常规设置",
     "soundRules": "声音与静音规则",
     "systemVolumeNote": "音量跟随 Windows 和当前输出设备。",
     "created": "已创建",
@@ -160,6 +160,7 @@
     "diagLifecycle": "生命周期",
     "diagHelper": "Helper",
     "diagUnknownActions": "未决动作",
-    "diagLogFault": "日志故障"
+    "diagLogFault": "日志故障",
+    "taskNote": "任务完成和任务失败仅保存偏好。当前版本尚未接入任务事件。"
   }
 }

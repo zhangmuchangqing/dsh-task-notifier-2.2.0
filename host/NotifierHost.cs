@@ -87,30 +87,25 @@ namespace DshNotify
     {
         public static bool Dark = true;
 
-        public static Color Card
-        {
-            get { return Dark ? Color.FromArgb(24, 24, 26) : Color.FromArgb(252, 252, 253); }
-        }
-        public static Color Text
-        {
-            get { return Dark ? Color.FromArgb(228, 228, 232) : Color.FromArgb(28, 28, 30); }
-        }
-        public static Color Muted
-        {
-            get { return Dark ? Color.FromArgb(142, 142, 150) : Color.FromArgb(118, 118, 126); }
-        }
-        public static Color Chip
-        {
-            get { return Dark ? Color.FromArgb(44, 44, 50) : Color.FromArgb(236, 236, 240); }
-        }
+        // DSH 0.3.0-rc.2, ui-theme/design-platform.css. Resolve the built-in
+        // palettes locally: the native window has no browser CSS context.
+        // specific-input-major; label-primary, secondary.
+        public static Color Card { get { return Dark ? Color.FromArgb(44, 44, 46) : Color.White; } }
+        public static Color Text { get { return Dark ? Color.FromArgb(249, 250, 251) : Color.FromArgb(15, 17, 21); } }
+        public static Color Secondary { get { return Dark ? Color.FromArgb(207, 211, 214) : Color.FromArgb(97, 102, 107); } }
+        // button-primary-fill == label-primary; foreground, hover, dimmed.
+        public static Color OnPrimary { get { return Dark ? Color.FromArgb(15, 17, 21) : Color.White; } }
+        public static Color PrimaryHover { get { return Dark ? Color.FromArgb(235, 238, 242) : Color.FromArgb(67, 69, 74); } }
+        public static Color Chip { get { return Dark ? Color.FromArgb(67, 69, 74) : Color.FromArgb(235, 238, 242); } }
 
+        // alias-state-{success,error,warn,business}-primary.
         public static Color Severity(string s)
         {
             string v = (s ?? "").ToLowerInvariant();
-            if (v == "success") return Dark ? Color.FromArgb(74, 222, 128) : Color.FromArgb(22, 163, 74);
-            if (v == "error") return Dark ? Color.FromArgb(248, 113, 113) : Color.FromArgb(220, 38, 38);
-            if (v == "warn") return Dark ? Color.FromArgb(251, 191, 36) : Color.FromArgb(217, 119, 6);
-            return Dark ? Color.FromArgb(96, 165, 250) : Color.FromArgb(37, 99, 235);
+            if (v == "success") return Color.FromArgb(34, 197, 94);
+            if (v == "error") return Dark ? Color.FromArgb(242, 90, 90) : Color.FromArgb(236, 19, 19);
+            if (v == "warn") return Color.FromArgb(245, 158, 11);
+            return Dark ? Color.FromArgb(122, 170, 255) : Color.FromArgb(65, 118, 230);
         }
     }
 
@@ -277,7 +272,6 @@ namespace DshNotify
         private Label detailLabel;
         private Label metaLabel;
         private Label badgeLabel;
-        private Panel accent;
         private Button openBtn;
         private Button muteBtn;
         private Button closeBtn;
@@ -296,87 +290,26 @@ namespace DshNotify
             deadline = m.DurationMs > 0 ? Native.Now() + m.DurationMs : long.MaxValue;
 
             double s = host.UiScale;
-            int W = width;
-            int left = (int)(26 * s);
-            int innerW = W - left - (int)(16 * s);
-
             BackColor = Theme.Card;
             DoubleBuffered = true;
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
-
-            accent = new Panel();
-            accent.Location = new Point(0, 0);
-            accent.Size = new Size((int)(4 * s), 10);
-            accent.BackColor = Theme.Severity(m.Severity);
-            Controls.Add(accent);
-
-            closeBtn = GhostButton("×", s);
+            closeBtn = GhostButton(s);
+            closeBtn.AccessibleName = "关闭通知";
             closeBtn.Click += delegate { host.Dismiss(this); };
             Controls.Add(closeBtn);
 
-            titleLabel = new Label();
-            titleLabel.AutoSize = false;
-            titleLabel.Location = new Point(left, (int)(13 * s));
-            titleLabel.Size = new Size(innerW - (int)(24 * s), (int)(24 * s));
-            titleLabel.Font = new Font("Microsoft YaHei UI", 13f * (float)s, FontStyle.Bold, GraphicsUnit.Pixel);
-            titleLabel.ForeColor = Theme.Severity(m.Severity);
-            titleLabel.Text = m.Title;
-            titleLabel.AutoEllipsis = true;
-            titleLabel.UseCompatibleTextRendering = false;
-            titleLabel.BackColor = Color.Transparent;
-            Controls.Add(titleLabel);
-
-            badgeLabel = new Label();
-            badgeLabel.AutoSize = false;
-            badgeLabel.Size = new Size((int)(36 * s), (int)(18 * s));
-            badgeLabel.Font = new Font("Microsoft YaHei UI", 9f * (float)s, FontStyle.Bold, GraphicsUnit.Pixel);
-            badgeLabel.ForeColor = Theme.Severity(m.Severity);
-            badgeLabel.TextAlign = ContentAlignment.MiddleCenter;
+            // The sender prefixes the title with a glyph. Draw one scaled icon instead.
+            string title = m.Title;
+            if (title.StartsWith("✓ ") || title.StartsWith("! ") || title.StartsWith("? ")) title = title.Substring(2);
+            titleLabel = CardLabel(title, 14, FontStyle.Bold);
+            badgeLabel = CardLabel("", 12, FontStyle.Regular);
             badgeLabel.Visible = false;
-            badgeLabel.UseCompatibleTextRendering = false;
-            badgeLabel.BackColor = Color.Transparent;
-            Controls.Add(badgeLabel);
-
-            int y = (int)(42 * s);
-            if (m.Detail.Length > 0)
-            {
-                Font detailFont = new Font("Microsoft YaHei UI", 10f * (float)s, FontStyle.Regular, GraphicsUnit.Pixel);
-                Size measured = TextRenderer.MeasureText(m.Detail, detailFont, new Size(innerW, 1000),
-                    TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl);
-                int detailH = Math.Min(measured.Height + (int)(4 * s), (int)(72 * s));
-                detailLabel = new Label();
-                detailLabel.AutoSize = false;
-                detailLabel.Location = new Point(left, y);
-                detailLabel.Size = new Size(innerW, detailH);
-                detailLabel.Font = detailFont;
-                detailLabel.ForeColor = Theme.Text;
-                detailLabel.Text = m.Detail;
-                detailLabel.UseCompatibleTextRendering = false;
-                detailLabel.BackColor = Color.Transparent;
-                Controls.Add(detailLabel);
-                y += detailH + (int)(8 * s);
-            }
-
-            metaLabel = new Label();
-            metaLabel.AutoSize = false;
-            metaLabel.Location = new Point(left, y);
-            metaLabel.Size = new Size(innerW, (int)(16 * s));
-            metaLabel.Font = new Font("Microsoft YaHei UI", 9f * (float)s, FontStyle.Regular, GraphicsUnit.Pixel);
-            metaLabel.ForeColor = Theme.Muted;
-            metaLabel.Text = m.Meta;
-            metaLabel.AutoEllipsis = true;
-            metaLabel.UseCompatibleTextRendering = false;
-            metaLabel.BackColor = Color.Transparent;
-            Controls.Add(metaLabel);
-            y += (int)(16 * s) + (int)(10 * s);
-
-            int bh = (int)(26 * s);
-            closeBtn.Size = new Size((int)(20 * s), (int)(20 * s));
-            closeBtn.Location = new Point(W - (int)(30 * s), (int)(10 * s));
+            if (m.Detail.Length > 0) detailLabel = CardLabel(m.Detail, 14, FontStyle.Regular);
+            metaLabel = CardLabel(m.Meta, 12, FontStyle.Regular);
 
             openBtn = ActionButton("打开 DSH", s);
             openBtn.Enabled = host.OpenAvailable;
- openBtn.Click += delegate { if (host.OpenAvailable) host.RaiseOpen(this); };
+            openBtn.Click += delegate { if (host.OpenAvailable) host.RaiseOpen(this); };
             Controls.Add(openBtn);
 
             muteBtn = ActionButton("静音", s);
@@ -384,64 +317,69 @@ namespace DshNotify
             muteBtn.Click += delegate { host.RaiseMute(this); };
             Controls.Add(muteBtn);
 
-            int openW = (int)(88 * s);
-            int muteW = (int)(58 * s);
-            int right = W - (int)(14 * s);
-            openBtn.Size = new Size(openW, bh);
-            muteBtn.Size = new Size(muteW, bh);
-            openBtn.Location = new Point(right - openW, y);
-            muteBtn.Location = new Point(right - openW - (int)(8 * s) - muteW, y);
-            y += bh + (int)(13 * s);
-
-            Height = y;
-            Width = W;
-            accent.Size = new Size((int)(4 * s), Height);
-
-            int badgeX = left + titleLabel.Width - badgeLabel.Width;
-            if (badgeX < left + (int)(60 * s)) badgeX = left + (int)(60 * s);
-            badgeLabel.Location = new Point(badgeX, (int)(18 * s));
-
+            openBtn.Size = new Size((int)(90 * s), (int)(28 * s));
+            muteBtn.Size = new Size((int)(76 * s), (int)(28 * s));
+            foreach (Button button in new[] { openBtn, muteBtn })
+            {
+                using (GraphicsPath path = Rounded(button.ClientRectangle, (int)(6 * s))) button.Region = new Region(path);
+            }
             WireHover(this);
             ApplyConfiguration(width);
+        }
+
+        private Label CardLabel(string text, float size, FontStyle style)
+        {
+            Label label = new Label();
+            label.Font = new Font("Microsoft YaHei UI", size * (float)host.UiScale, style, GraphicsUnit.Pixel);
+            label.AutoEllipsis = true;
+            label.UseMnemonic = false;
+            label.TextAlign = ContentAlignment.MiddleLeft;
+            label.Text = text;
+            Controls.Add(label);
+            return label;
         }
 
         // Apply live settings without recreating controls, timers or paint acknowledgements.
         public void ApplyConfiguration(int width)
         {
             double s = host.UiScale;
-            int left = (int)(26 * s), inner = Math.Max(40, width - left - (int)(16 * s));
+            int left = (int)(20 * s), inner = Math.Max(40, width - 2 * left);
             Width = width;
             BackColor = Theme.Card;
-            accent.BackColor = Theme.Severity(Message.Severity);
-            titleLabel.ForeColor = badgeLabel.ForeColor = accent.BackColor;
-            titleLabel.Width = Math.Max(20, inner - (int)(24 * s));
-            badgeLabel.Location = new Point(Math.Max(left, left + titleLabel.Width - badgeLabel.Width), (int)(18 * s));
-            closeBtn.Location = new Point(width - (int)(30 * s), (int)(10 * s));
-            closeBtn.BackColor = Theme.Card; closeBtn.ForeColor = Theme.Muted;
-            int y = (int)(42 * s);
+            closeBtn.Location = new Point(width - (int)(27 * s), (int)(7 * s));
+            closeBtn.BackColor = Theme.Card;
+            closeBtn.ForeColor = Theme.Secondary;
+            closeBtn.FlatAppearance.MouseOverBackColor = Theme.Chip;
+            badgeLabel.ForeColor = Theme.Secondary;
+            badgeLabel.SetBounds(closeBtn.Left - (int)(48 * s), (int)(16 * s), (int)(44 * s), (int)(22 * s));
+            int titleX = (int)(40 * s);
+            titleLabel.ForeColor = Theme.Text;
+            titleLabel.SetBounds(titleX, (int)(16 * s), Math.Max(1, badgeLabel.Left - titleX), (int)(22 * s));
+            int y = (int)(44 * s);
             if (detailLabel != null)
             {
-                Size measured = TextRenderer.MeasureText(Message.Detail, detailLabel.Font, new Size(inner, 1000), TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl);
+                Size measured = TextRenderer.MeasureText(Message.Detail, detailLabel.Font, new Size(inner, 1000), TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.NoPrefix);
                 detailLabel.Size = new Size(inner, Math.Min(measured.Height + (int)(4 * s), (int)(72 * s)));
-                detailLabel.Location = new Point(left, y); detailLabel.ForeColor = Theme.Text;
+                detailLabel.Location = new Point(left, y); detailLabel.ForeColor = Theme.Secondary;
                 y += detailLabel.Height + (int)(8 * s);
             }
-            metaLabel.Location = new Point(left, y); metaLabel.Width = inner;
-            metaLabel.ForeColor = feedback.Length == 0 ? Theme.Muted : Theme.Severity("warn");
+            metaLabel.SetBounds(left, y, inner, (int)(20 * s));
+            metaLabel.ForeColor = feedback.Length == 0 ? Theme.Secondary : Theme.Text;
             metaLabel.Text = feedback.Length == 0 ? Message.Meta : feedback;
-            y += (int)(26 * s);
-            int right = width - (int)(14 * s);
+            y += (int)(30 * s);
+            int right = width - left;
             openBtn.Location = new Point(right - openBtn.Width, y);
             muteBtn.Location = new Point(openBtn.Left - (int)(8 * s) - muteBtn.Width, y);
-            openBtn.BackColor = muteBtn.BackColor = Theme.Chip;
-            openBtn.ForeColor = muteBtn.ForeColor = Theme.Text;
+            muteBtn.BackColor = Theme.Chip; muteBtn.ForeColor = Theme.Text;
             openBtn.Text = pendingAction == "open" ? "正在打开…" : host.NavigationSupported && SessionId.Length > 0 ? "查看会话" : "打开 DSH";
             muteBtn.Text = pendingAction == "mute" ? "保存中…" : muted ? "已静音" : "静音";
             openBtn.Enabled = host.OpenAvailable && pendingAction.Length == 0;
             muteBtn.Enabled = !muted && SessionId.Length > 0 && pendingAction.Length == 0;
- Cursor = host.OpenAvailable ? Cursors.Hand : Cursors.Default;
+            Cursor = host.OpenAvailable ? Cursors.Hand : Cursors.Default;
             Height = y + openBtn.Height + (int)(13 * s);
-            accent.Height = Height;
+            openBtn.BackColor = openBtn.Enabled ? Theme.Text : Theme.Chip;
+            openBtn.ForeColor = Theme.OnPrimary;
+            openBtn.FlatAppearance.MouseOverBackColor = Theme.PrimaryHover;
             SetHover(ClientRectangle.Contains(PointToClient(Cursor.Position)));
             ApplyRegion(); Invalidate(true);
         }
@@ -479,7 +417,7 @@ namespace DshNotify
 
         private void ApplyRegion()
         {
-            using (GraphicsPath p = Rounded(new Rectangle(0, 0, Width, Height), (int)(10 * host.UiScale)))
+            using (GraphicsPath p = Rounded(new Rectangle(0, 0, Width, Height), (int)(16 * host.UiScale)))
             {
                 Region old = Region;
                 Region = new Region(p);
@@ -499,14 +437,22 @@ namespace DshNotify
             return p;
         }
 
-        private Button GhostButton(string text, double s)
+        private Button GhostButton(double s)
         {
             Button b = new Button();
-            b.Text = text;
+            b.Paint += delegate(object sender, PaintEventArgs e)
+            {
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                using (Pen pen = new Pen(b.ForeColor, (float)(1.4 * s)))
+                {
+                    float a = (float)(6 * s), z = (float)(14 * s);
+                    e.Graphics.DrawLine(pen, a, a, z, z);
+                    e.Graphics.DrawLine(pen, a, z, z, a);
+                }
+            };
             b.FlatStyle = FlatStyle.Flat;
             b.Size = new Size((int)(20 * s), (int)(20 * s));
-            b.Font = new Font("Microsoft YaHei UI", 11f * (float)s, FontStyle.Regular, GraphicsUnit.Pixel);
-            b.ForeColor = Theme.Muted;
+            b.ForeColor = Theme.Secondary;
             b.BackColor = Theme.Card;
             b.TabStop = false;
             b.Cursor = Cursors.Hand;
@@ -519,7 +465,7 @@ namespace DshNotify
             Button b = new Button();
             b.Text = text;
             b.FlatStyle = FlatStyle.Flat;
-            b.Font = new Font("Microsoft YaHei UI", 9f * (float)s, FontStyle.Regular, GraphicsUnit.Pixel);
+            b.Font = new Font("Microsoft YaHei UI", 12f * (float)s, FontStyle.Regular, GraphicsUnit.Pixel);
             b.ForeColor = Theme.Text;
             b.BackColor = Theme.Chip;
             b.TabStop = false;
@@ -595,16 +541,36 @@ namespace DshNotify
                     if (!IsDisposed) acknowledged = host.AcknowledgeShown(this);
                 });
             }
-            if (DurationMs <= 0) return;
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            double frac = Math.Max(0.0, Math.Min(1.0, (double)RemainingMs / DurationMs));
-            int w = (int)(Width * frac);
-            int h = Math.Max(2, (int)(2 * host.UiScale));
-            using (SolidBrush b = new SolidBrush(accent.BackColor))
+            Color color = Theme.Severity(Message.Severity);
+            GraphicsState saved = g.Save();
+            float scale = (float)host.UiScale;
+            g.ScaleTransform(scale, scale);
+            g.TranslateTransform(20, 19);
+            using (Pen pen = new Pen(color, 1.6f))
             {
-                g.FillRectangle(b, 0, 0, Math.Max(0, w), h);
+                pen.StartCap = pen.EndCap = LineCap.Round;
+                pen.LineJoin = LineJoin.Round;
+                if (Message.Severity == "warn")
+                {
+                    g.DrawPolygon(pen, new[] { new Point(8, 1), new Point(15, 14), new Point(1, 14) });
+                    g.DrawLine(pen, 8, 6, 8, 9);
+                    g.DrawLine(pen, 8, 11.5f, 8, 11.6f);
+                }
+                else
+                {
+                    g.DrawEllipse(pen, 1, 1, 14, 14);
+                    if (Message.Severity == "success") g.DrawLines(pen, new[] { new Point(5, 8), new Point(7, 10), new Point(11, 6) });
+                    else if (Message.Severity == "error") { g.DrawLine(pen, 6, 6, 10, 10); g.DrawLine(pen, 6, 10, 10, 6); }
+                    else { g.DrawLine(pen, 8, 5, 8, 5.1f); g.DrawLine(pen, 8, 8, 8, 11); }
+                }
             }
+            g.Restore(saved);
+            if (DurationMs <= 0) return;
+            double frac = Math.Max(0.0, Math.Min(1.0, (double)RemainingMs / DurationMs));
+            using (SolidBrush brush = new SolidBrush(color))
+                g.FillRectangle(brush, 20 * scale, Height - 6 * scale, (float)((Width - 40 * scale) * frac), 2 * scale);
         }
     }
 

@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Notification reminders",
-    "description": "Configure task and reply notifications, preview preferences, request a real native test, and review delivery history. Tray-only detection is not verified and cannot be selected here. Native display and sound depend on the host capabilities."
+    "description": "Configure reply, failure, and pending-approval notifications, preview preferences, and review delivery history. Task-board events are not connected; tray-only mode is unavailable. Native display and sound depend on Host capabilities."
   },
   "ui": {
     "title": "Notification reminders",
@@ -84,9 +84,9 @@
     "debug": "Debug",
     "preview": "Appearance preview",
     "previewNote": "This in-page sample illustrates draft width, opacity and border only. It follows the page theme; it is not the native renderer or a delivery test.",
-    "previewTitle": "Task completed",
-    "previewBody": "Example session · Your task finished",
-    "previewSuggestion": "A failure suggestion appears here when relevant.",
+    "previewTitle": "Reply failed",
+    "previewBody": "Example session · Connection timed out",
+    "previewSuggestion": "Suggestion: check the network connection and retry.",
     "test": "Tests and diagnostics",
     "testNote": "Tests use saved Host preferences, not this draft. Native appearance, playback and window activation depend on implemented Host support. Unavailable operations report an error; a queued request does not prove display.",
     "testKind": "Test event",
@@ -142,13 +142,13 @@
     "forbidden": "The DSH Host refused access (403).",
     "networkError": "Cannot reach the authenticated DSH Host.",
     "invalidNumber": "Enter a valid value within the displayed limits.",
-    "wood": "Leap completion + soft alerts",
+    "wood": "Wood",
     "previewSuccess": "Preview completion",
     "previewError": "Preview failure",
     "previewWarn": "Preview approval",
     "moreSettings": "More settings",
-    "presetNote": "Presets change reminder timing, events, and appearance together.",
-    "notifications": "Notifications",
+    "presetNote": "Presets change reminder timing, events, appearance, interaction, sound, and runtime settings together.",
+    "notifications": "General settings",
     "soundRules": "Sound and quiet rules",
     "systemVolumeNote": "Volume follows Windows and the current output device.",
     "created": "Created",
@@ -160,6 +160,7 @@
     "diagLifecycle": "Lifecycle",
     "diagHelper": "Helper",
     "diagUnknownActions": "Unresolved actions",
-    "diagLogFault": "Log fault"
+    "diagLogFault": "Log fault",
+    "taskNote": "Task completed and task failed only save preferences. Task-board events are not connected in this version."
   }
 }

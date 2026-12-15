@@ -1,8 +1,20 @@
-# Task Notifier 2.1 candidate — implementation status
+# Task Notifier 历史实施记录
 
-## Current identity (2026-12-05 G-remediation)
+## 当前发布身份（2026-12-15）
 
-> 本节由 2026-12-05 整改轮加入，是当前产物的**权威身份**；下文所有历史小节（含 2026-11-21 "Final version/run evidence" 与 2026-11-23/24 P1/G2 记录）均为**日期标记的历史证据**，不描述当前字节。历史矛盾以本节为准。
+| 对象 | 值 |
+|---|---|
+| 包 | dsh-task-notifier@2.2.1 |
+| Helper | 68,096 B，SHA-256 `AAB0F7136E9904DC4107E4DB7B122C41EA1851B1C12DE914EE09FB67EAC1F40E` |
+| Native Helper 协议 | 4（Named Pipe） |
+| 会话导航协议 | 3 |
+| 当前身份依据 | `package.json`、`README.md`、`bin/dsh-notifier-host.metadata.json` 与发布校验清单 |
+
+**下文均为带日期的历史快照，不再描述当前发布字节，也不是当前产物的权威身份。** 历史章节中的 2.1/2.2.0、protocol 3、旧 Helper 哈希和当时未完成的验收项只用于追溯，不得据此判断 2.2.1 的协议或验证状态。
+
+## 历史身份（2026-12-05 G-remediation）
+
+> 本节由 2026-12-05 整改轮加入，记录当时候选的身份；下文所有历史小节（含 2026-11-21 "Final version/run evidence" 与 2026-11-23/24 P1/G2 记录）均为**日期标记的历史证据**，不描述当前字节。
 
 | 对象 | 值 |
 |---|---|
@@ -20,7 +32,7 @@ This checkpoint replaces the obsolete 2026-11-18 integration TODOs. It describes
 
 Status terms: **source present** means implemented code was read; **locally checked** means a named command ran against this candidate; **unverified** means no current-version execution evidence is asserted here. Historical 2.0 reports and old UX binaries are not 2.1 acceptance evidence. The integration lead will append the final source fingerprint, Helper hash, command output and environment after integration stabilizes.
 
-## Current source contracts
+## 历史源码契约（非 2.2.1 发布清单）
 
 | Area | Source present | Limits / remaining validation |
 |---|---|---|

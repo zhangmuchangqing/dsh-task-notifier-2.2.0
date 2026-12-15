@@ -261,7 +261,7 @@ function safeVersionDir(root, meta, suffix = '') {
   return join(root, `v${safe}`);
 }
 
-export function createWindowsProcessPathInspector(subprocess, { powershellPath, timeoutMs = 1500 } = {}) {
+export function createWindowsProcessPathInspector(subprocess, { powershellPath, timeoutMs = 5000 } = {}) {
   const ps = powershellPath || join(process.env.WINDIR || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
   const script = '$p=Get-CimInstance Win32_Process -Filter "ProcessId={PID}"; if($null -eq $p){exit 3}; [Console]::Out.Write($p.ExecutablePath)';
   return pid => {

@@ -3,6 +3,7 @@ import { createMuteConfigSchema, readMuteConfig } from './config.js';
 import { createRuntime } from './runtime.js';
 
 export const name = 'dsh-task-notifier';
+export const inject = ['subprocess'];
 export const Config = createMuteConfigSchema(Schema);
 
 export function apply(ctx, config) {
