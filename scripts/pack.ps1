@@ -1,7 +1,9 @@
 [CmdletBinding()]
 param(
     [ValidatePattern('^[a-zA-Z0-9_-]+$')]
-    [string]$OutputDirectory = 'dist'
+    [string]$OutputDirectory = 'dist',
+    [ValidatePattern('^[0-9A-Fa-f]{40}$')]
+    [string]$RequireSignerThumbprint
 )
 
 $ErrorActionPreference = 'Stop'
@@ -57,6 +59,9 @@ try {
     [IO.Compression.ZipFile]::ExtractToDirectory($pendingZip, $extracted)
     $count = & $node --disable-warning=ExperimentalWarning --experimental-vm-modules $helper verify $stage $extracted
     if ($LASTEXITCODE -ne 0) { throw 'Extracted package validation failed.' }
+    if ($RequireSignerThumbprint) {
+        & (Join-Path $PSScriptRoot 'verify-helper-signature.ps1') -Path (Join-Path $extracted 'bin\dsh-notifier-host.exe') -SignerThumbprint $RequireSignerThumbprint
+    }
 
     $hash = [System.BitConverter]::ToString([System.Security.Cryptography.SHA256]::Create().ComputeHash([IO.File]::ReadAllBytes($pendingZip))).Replace('-','')
     $zip = Join-Path $output ("{0}-{1}.zip" -f $package.name, $package.version)

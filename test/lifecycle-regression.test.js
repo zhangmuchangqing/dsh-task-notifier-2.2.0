@@ -54,6 +54,31 @@ test('failed delivery releases its reservation but never removes a newer reserva
   assert.equal((await f.engine.deliver('chat.completed', { sessionId: 'retry' })).ok, true);
 });
 
+test('event drain leaves the native paint receipt for an active delivery to consume', async t => {
+  const f = fixture(t);
+  let resume, message, receipt;
+  const waiting = new Promise(resolve => { resume = resolve; });
+  f.host.show = async (m, {onEnqueued}) => {
+    message = m;
+    await onEnqueued({id:m.id, instance:f.state.instance, at:Date.now()});
+    await waiting;
+    if (!receipt) throw Error('Native shown acknowledgement timeout');
+    return receipt;
+  };
+  f.host.ackReceipt = () => { receipt = null; return true; };
+  const delivery = f.engine.deliver('chat.completed', {sessionId:'race'});
+  await later();
+  receipt = {id:message.id, instance:f.state.instance, shown:true, shownAt:Date.now()};
+  f.events.push({type:'shown', id:message.id, instance:f.state.instance, ts:String(receipt.shownAt)});
+  try { await f.engine.drain(); } finally { resume(); }
+  const result = await delivery;
+  assert.equal(result.status, 'shown');
+  assert.equal(f.history.read()[0].shown, true);
+  assert.equal(receipt, null, 'the delivery removes its receipt after recording paint');
+  await f.engine.drain();
+  assert.equal(f.events.length, 0);
+});
+
 test('history lock after paint keeps receipt pending and retries before closed', async t => {
   const f = fixture(t);
   const original = f.history.recordPaint.bind(f.history); let locked = false, ackCount = 0;

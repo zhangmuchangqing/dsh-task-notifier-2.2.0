@@ -52,6 +52,7 @@ function storeFixture() {
 
 test('documented candidate defaults, kinds, protocols and history agree with actual exports', () => {
   assert.equal(documented.version, manifest.version);
+  assert.match(manifest.engines?.dsh ?? '', />=0\.4\.0-rc\.1 <0\.5\.0-0/, 'manifest must accept the running DSH 0.4.0-rc.1 line');
   compareLeaves(DEFAULT_CONFIG, documented.defaults);
   assert.equal(documented.defaults.trigger.mode, 'always');
   assert.equal(documented.defaults.sound.scheme, 'wood');

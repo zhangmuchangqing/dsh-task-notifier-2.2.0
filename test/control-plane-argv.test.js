@@ -3,7 +3,39 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { HostLink } from '../src/hostlink.js';
+import { HostLink, desktopHostPid } from '../src/hostlink.js';
+
+test('only the packaged Desktop backend nominates a window owner', () => {
+  const base = resolve('desktop-fixture');
+  const runtime = join(base,'resources','app.asar','dsh');
+  const entry = join(runtime,'node_modules','@deepseek-ai','dsh-desktop-host','lib','index.js');
+  const profileDir = join(base,'profiles','desktop');
+  const anchor = join(runtime,'node_modules','@deepseek-ai','dsh','package.json');
+  const env = {
+    platform:'win32', exe:join(base,'DeepSeek Harness.exe'), pid:420,
+    profileContext: { name:'desktop', dir:profileDir, installAnchor:anchor },
+  };
+  const argv = [env.exe, entry, runtime, profileDir];
+  assert.equal(desktopHostPid({...env, argv}), 420);
+  // Wrong profile name
+  assert.equal(desktopHostPid({...env, argv, profileContext:{...env.profileContext, name:'web'}}), 0);
+  // Wrong platform
+  assert.equal(desktopHostPid({...env, argv, platform:'linux'}), 0);
+  // argv[1] must be the exact desktop-host entry
+  assert.equal(desktopHostPid({...env, argv:[env.exe, 'dsh-desktop-host/lib/index.js', runtime, profileDir]}), 0);
+  // argv[1] pointing elsewhere must fail even with correct entry present elsewhere
+  assert.equal(desktopHostPid({...env, argv:[env.exe, join(base,'cli.js'), runtime, profileDir]}), 0);
+  // argv[2] must be the exact runtime dir
+  assert.equal(desktopHostPid({...env, argv:[env.exe, entry, join(base,'other-runtime'), profileDir]}), 0);
+  // argv[3] must match profileContext.dir
+  assert.equal(desktopHostPid({...env, argv:[env.exe, entry, runtime, join(base,'other-profile')]}), 0);
+  // installAnchor must match
+  assert.equal(desktopHostPid({...env, argv, profileContext:{...env.profileContext, installAnchor:join(base,'fake','package.json')}}), 0);
+  // Missing profileContext entirely
+  assert.equal(desktopHostPid({...env, argv, profileContext:undefined}), 0);
+  // Missing dir / installAnchor
+  assert.equal(desktopHostPid({...env, argv, profileContext:{name:'desktop'}}), 0);
+});
 
 // Exactly one control plane must be live. The Helper refuses unauthenticated file
 // control unless told otherwise, so the Runtime must pass the opt-in flag whenever

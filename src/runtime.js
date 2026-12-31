@@ -32,6 +32,7 @@ export function createRuntime(ctx,readConfig,{dataDir=DATA_DIR,host:providedHost
  const requireManagedProcess = process.platform === 'win32' && process.env.DSH_NOTIFIER_ALLOW_RAW_SPAWN !== '1';
  const host=providedHost||new HostLink({root:RUNTIME_DIR,navigationSupported:()=>navigation.available,
   log, aclVerifier: providedHost ? undefined : createWindowsAclVerifier(),
+  profileContext: service(ctx,'profileContext'),
   requireManagedProcess,
   ...(processOwner?{spawnProcess:managedLauncher(processOwner), processPathInspector:createWindowsProcessPathInspector(processOwner)}:{})});
  const currentHostState=()=>host.readVerifiedState ? host.readVerifiedState() : host.readState();

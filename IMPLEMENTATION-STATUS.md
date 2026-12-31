@@ -1,11 +1,11 @@
 # Task Notifier 历史实施记录
 
-## 当前发布身份（2026-12-15）
+## 当前发布身份（2026-12-31）
 
 | 对象 | 值 |
 |---|---|
-| 包 | dsh-task-notifier@2.2.1 |
-| Helper | 68,096 B，SHA-256 `AAB0F7136E9904DC4107E4DB7B122C41EA1851B1C12DE914EE09FB67EAC1F40E` |
+| 包 | dsh-task-notifier@2.2.2-rc.1 |
+| Helper | 69,632 B，SHA-256 `9810E1033448C3073C00F5B955CDBF97C6C71A6E2A262477366AEB6E81D8A6A0` |
 | Native Helper 协议 | 4（Named Pipe） |
 | 会话导航协议 | 3 |
 | 当前身份依据 | `package.json`、`README.md`、`bin/dsh-notifier-host.metadata.json` 与发布校验清单 |

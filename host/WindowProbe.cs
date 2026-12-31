@@ -88,17 +88,90 @@ namespace DshNotify
         public static string ProcessName = "DeepSeek Harness";
         public static int TargetPid;
 
-        // No host-side source currently supplies an authenticated Profile/session/PID/
-        // start-time/user tuple. Do not infer one from configuration, process names or HWNDs.
-        // Passing absent records through the pure policy deliberately keeps every action closed.
+        // Window activation belongs to this Desktop Host's own Electron parent.
+        // targetPid/processName in config are only observations for notification policy.
+        private static ProcessIdentity desktopOwner, boundHost;
+        private sealed class ProcessIdentity
+        {
+            public uint Pid;
+            public uint Session;
+            public long Created;
+            public string Image;
+            public string Sid;
+        }
+
+        public static void BindDesktopHost(uint hostPid)
+        {
+            if (hostPid == 0) return;
+            try
+            {
+                uint self = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
+                var parents = PipeControl.Snapshot();
+                var previous = ObserveProcess(self);
+                if (previous == null) return;
+                // The Windows Job runner can sit between the Helper and Node Host.
+                uint parent;
+                for (int depth = 0; depth < 8 && parents.TryGetValue(previous.Pid, out parent); depth++)
+                {
+                    var ancestor = ObserveProcess(parent);
+                    // A reused parent PID cannot be newer than the child it created.
+                    if (ancestor == null || ancestor.Created > previous.Created || ancestor.Pid == previous.Pid
+                        || ancestor.Session != previous.Session || ancestor.Sid != previous.Sid) return;
+                    if (ancestor.Pid == hostPid)
+                    {
+                        uint ownerPid;
+                        if (!parents.TryGetValue(hostPid, out ownerPid) || ownerPid == hostPid) return;
+                        var owner = ObserveProcess(ownerPid);
+                        if (owner != null && owner.Created <= ancestor.Created && owner.Session == ancestor.Session
+                            && owner.Sid == ancestor.Sid && String.Equals(owner.Image, ancestor.Image, StringComparison.OrdinalIgnoreCase))
+                        {
+                            desktopOwner = owner;
+                            boundHost = ancestor;
+                        }
+                        return;
+                    }
+                    previous = ancestor;
+                }
+            }
+            catch { /* No usable binding: notifications remain available, without window actions. */ }
+        }
+
+        private static ProcessIdentity ObserveProcess(uint pid)
+        {
+            if (pid == 0) return null;
+            IntPtr process = OpenProcess(0x101000, false, pid); // synchronize + query limited information
+            if (process == IntPtr.Zero) return null;
+            try
+            {
+                uint session;
+                long created, exited, kernel, user;
+                var image = new StringBuilder(32768); uint count = (uint)image.Capacity;
+                if (WaitForSingleObject(process, 0) != 258 || !ProcessIdToSessionId(pid, out session)
+                    || !GetProcessTimes(process, out created, out exited, out kernel, out user)
+                    || created <= 0 || !QueryFullProcessImageNameW(process, 0, image, ref count)) return null;
+                string sid = PipeControl.ProcessSid(pid);
+                if (String.IsNullOrEmpty(sid) || WaitForSingleObject(process, 0) != 258) return null;
+                return new ProcessIdentity { Pid = pid, Session = session, Created = created, Image = image.ToString(), Sid = sid };
+            }
+            finally { CloseHandle(process); }
+        }
+
         public static bool HasTrustedBinding
         {
-            get { return WindowTrustPolicy.IsTrusted(null, null); }
+            get { return desktopOwner != null; }
+        }
+
+        private static bool IsCurrent(ProcessIdentity expected)
+        {
+            if (expected == null) return false;
+            var current = ObserveProcess(expected.Pid);
+            return current != null && current.Created == expected.Created && current.Session == expected.Session
+                && current.Sid == expected.Sid && String.Equals(current.Image, expected.Image, StringComparison.OrdinalIgnoreCase);
         }
 
         public static bool CanAuthorizeDangerousAction()
         {
-            return HasTrustedBinding;
+            return HasTrustedBinding && IsCurrent(boundHost) && IsCurrent(desktopOwner);
         }
         private static WindowSnapshot last;
         private static string lastIdentity;
@@ -108,8 +181,12 @@ namespace DshNotify
         [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool QueryFullProcessImageNameW(IntPtr process, uint flags, StringBuilder name, ref uint size);
         [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+        [DllImport("kernel32.dll")] static extern uint WaitForSingleObject(IntPtr process, uint milliseconds);
+        [DllImport("kernel32.dll")] static extern bool ProcessIdToSessionId(uint pid, out uint session);
+        [DllImport("kernel32.dll")] static extern bool GetProcessTimes(IntPtr process, out long created, out long exited, out long kernel, out long user);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr h, StringBuilder name, int size);
         [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
+        [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint command);
         [DllImport("user32.dll", SetLastError = true)] public static extern bool ShowWindowAsync(IntPtr h, int cmd);
         [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
         [DllImport("shell32.dll")] static extern int SHQueryUserNotificationState(out int state);
@@ -203,10 +280,27 @@ namespace DshNotify
             return snapshot;
         }
 
+        private static bool IsDesktopWindow(IntPtr window)
+        {
+            uint pid;
+            Native.GetWindowThreadProcessId(window, out pid);
+            if (desktopOwner == null || pid != desktopOwner.Pid || !IsWindow(window) || Native.GetWindowTextLengthW(window) <= 0) return false;
+            var cls = new StringBuilder(128);
+            return GetClassNameW(window, cls, cls.Capacity) > 0 && cls.ToString() == "Chrome_WidgetWin_1"
+                && GetWindow(window, 4 /* GW_OWNER */) == IntPtr.Zero;
+        }
+
         public static IntPtr Find()
         {
             if (!CanAuthorizeDangerousAction()) return IntPtr.Zero;
-            return Sample().Hwnd;
+            IntPtr found = IntPtr.Zero;
+            int count = 0;
+            bool enumerated = Native.EnumWindows(delegate(IntPtr h, IntPtr unused)
+            {
+                if (IsDesktopWindow(h)) { found = h; count++; }
+                return true;
+            }, IntPtr.Zero);
+            return enumerated && count == 1 ? found : IntPtr.Zero;
         }
         public static bool IsForeground() { return Sample().Foreground; }
         public static bool IsHiddenToTray() { var s = Sample(); return s.Known && !s.Visible && !s.Minimized; }
@@ -226,7 +320,6 @@ namespace DshNotify
             private Action<bool, string> completed;
             private readonly long deadline;
             private IntPtr target;
-            private uint targetPid;
             private bool started;
             private readonly bool blocked;
             public bool IsCompleted { get; private set; }
@@ -266,26 +359,12 @@ namespace DshNotify
                     if (!started)
                     {
                         started = true;
-                        var s = Sample(true);
-                        LastFocusDiagnostic = "known=" + s.Known + " candidates=" + s.Candidates + " hwnd=" + s.Hwnd + " minimized=" + s.Minimized;
-                        if (!s.Known || !IsWindow(s.Hwnd)) { Finish(false, "window-unavailable"); return; }
-                        target = s.Hwnd;
-                        Native.GetWindowThreadProcessId(target, out targetPid);
-                        bool restored = ShowWindowAsync(target, s.Minimized ? Native.SW_RESTORE : Native.SW_SHOW);
-                        LastFocusDiagnostic += " restore=" + restored + " error=" + Marshal.GetLastWin32Error();
-                        if (!restored)
-                        {
-                            try
-                            {
-                                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("dsh://open") { UseShellExecute = true });
-                                LastFocusDiagnostic += " desktopWake=sent";
-                            }
-                            catch (Exception error) { LastFocusDiagnostic += " desktopWake=" + error.GetType().Name; }
-                        }
+                        target = Find();
+                        if (target == IntPtr.Zero || !CanAuthorizeDangerousAction() || !IsDesktopWindow(target))
+                        { Finish(false, "window-unavailable"); return; }
+                        ShowWindowAsync(target, Native.IsIconic(target) ? Native.SW_RESTORE : Native.SW_SHOW);
                     }
-                    uint currentPid;
-                    Native.GetWindowThreadProcessId(target, out currentPid);
-                    if (!IsWindow(target) || currentPid == 0 || currentPid != targetPid || !Matches(currentPid, Native.Now()))
+                    if (!CanAuthorizeDangerousAction() || !IsDesktopWindow(target))
                     { Finish(false, "window-changed"); return; }
                     if (Native.Now() >= deadline)
                     {
@@ -321,7 +400,7 @@ namespace DshNotify
             public void Dispose() { Cancel(); }
         }
 
-        public static FocusOperation FocusAsync(Action<bool, string> completed, int timeoutMs = 500)
+        public static FocusOperation FocusAsync(Action<bool, string> completed, int timeoutMs = 1500)
         {
             if (!CanAuthorizeDangerousAction())
                 return FocusOperation.Blocked(completed, "window-binding-untrusted");

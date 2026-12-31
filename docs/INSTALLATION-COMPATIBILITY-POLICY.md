@@ -4,7 +4,7 @@
 
 ## 1. 适用版本
 
-当前正式候选采用 **protocol 4**（`dsh-task-notifier@2.2.0`，Helper `min=4, max=4`）。
+当前正式候选采用 **protocol 4**（`dsh-task-notifier@2.2.2-rc.1`，Helper `min=4, max=4`）。
 
 ## 2. 兼容性声明
 
@@ -56,7 +56,7 @@
 4. IPC 连接正常。
 5. 配置和 Journal 可读。
 
-安装后健康检查已由现有测试覆盖（`npm test` 197/195/0/2、native 17/4/10、pipe 3/3、Loader 2/2、官方生命周期 remove+add exit 0）。
+安装后健康检查已由现有测试覆盖（`npm test` 201 tests，199 passed，0 failed，2 skipped；`test:pack` 7/7；协议专项 24/24）。
 
 ## 7. 失败处理
 
@@ -70,5 +70,3 @@
 - 管道控制面默认关闭（ack 闭环已实现但跨用户未验证）。
 - 本版本未经 Authenticode 代码签名。
 - 跨用户 DACL 拒绝未实测。
-'@ | Set-Content docs\INSTALLATION-COMPATIBILITY-POLICY.md -Encoding utf8
-Write-Output 'policy written'

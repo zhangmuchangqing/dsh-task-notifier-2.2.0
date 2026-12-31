@@ -36,8 +36,8 @@ test('the officially installed release ZIP mounts the real Runtime in an isolate
     const release = await import(pathToFileURL(join(dir,'node_modules','dsh-task-notifier','src','index.js')).href);
     assert.equal(release.name,'dsh-task-notifier');
     await ctx.plugin(release, {advanced:{residentHost:false}});
-    // The runtime root is <base>/<profileKey>/protocol-3; asserting only the parent
-    // would let a regression that never creates the versioned root still pass.
+    // The file-channel runtime root intentionally retains its historical protocol-3
+    // directory name; the Helper/control-plane protocol is independently version 4.
     const ipcBase = join(scratch,'ipc');
     assert.ok(existsSync(ipcBase),'Runtime created isolated IPC');
     const roots = readdirSync(ipcBase,{withFileTypes:true}).filter(entry=>entry.isDirectory());

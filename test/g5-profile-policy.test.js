@@ -32,7 +32,12 @@ test('G5-E RaiseOpen rejects before focus or navigation', () => {
 
 test('G5-E explicit TargetPid is not itself a trust source', () => {
   assert.match(probe, /process names cannot prove profile, session, creation-time or user/);
-  assert.match(probe, /get \{ return WindowTrustPolicy\.IsTrusted\(null, null\); \}/);
+  assert.match(probe, /ancestor\.Created > previous\.Created/);
+  assert.match(probe, /owner\.Session == ancestor\.Session[\s\S]*?owner\.Sid == ancestor\.Sid/);
+  assert.match(probe, /HasTrustedBinding && IsCurrent\(boundHost\) && IsCurrent\(desktopOwner\)/);
+  assert.match(probe, /pid != desktopOwner\.Pid/);
+  assert.match(probe, /enumerated && count == 1 \? found : IntPtr\.Zero/);
+  assert.doesNotMatch(probe, /dsh:\/\/open/);
 });
 
 test('remediation: every open affordance is gated by OpenAvailable, not promised', () => {
@@ -40,6 +45,8 @@ test('remediation: every open affordance is gated by OpenAvailable, not promised
   // Button enable in both render paths.
   assert.match(host, /openBtn\.Enabled = host\.OpenAvailable;/);
   assert.match(host, /openBtn\.Enabled = host\.OpenAvailable && pendingAction\.Length == 0;/);
+  assert.match(host, /openBtn\.Visible = host\.OpenAvailable;/);
+  assert.match(host, /openHint\.Visible = host\.ClickToOpen && !host\.OpenAvailable && SessionId\.Length > 0;/);
   // The whole-card click (button children, sub-controls and the card surface) must not
   // start an attempt that is guaranteed to fail; the hand cursor follows the same gate.
   const gatedClicks = (host.match(/\{ if \(host\.OpenAvailable\) host\.RaiseOpen\(this\); \}/g) || []).length;

@@ -334,6 +334,9 @@ export class NotificationEngine {
           let handled = false;
           const at = Number(event.ts), validTime = Number.isSafeInteger(at) && at > 0;
           if (event.type === 'shown') {
+            // The live delivery owns the matching receipt until its waiter settles.
+            // Draining this event first could unlink the receipt between polls.
+            if (this.live.has(row.id)) { blocked.add(row.id); continue; }
             handled = !validTime || row.paintVerified || row.deliveryState === 'suppressed'
               || this.history.recordPaint(row.id,{shownAt:at,hostInstance:event.instance});
           } else if (event.type === 'closed') {

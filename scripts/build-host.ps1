@@ -1,10 +1,20 @@
-param([string]$OutputName = 'dsh-notifier-host.exe')
+param(
+    [string]$OutputName = 'dsh-notifier-host.exe',
+    [ValidatePattern('^[0-9A-Fa-f]{40}$')][string]$SignerThumbprint,
+    [ValidatePattern('^https?://[^\s]+$')][string]$TimestampUrl,
+    [string]$SignToolPath
+)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $manifestPath = Join-Path $root 'package.json'
 $hostSource = Join-Path $root 'host\NotifierHost.cs'
 $probeSource = Join-Path $root 'host\WindowProbe.cs'
 $pipeSource = Join-Path $root 'host\PipeControl.cs'
+$signRequested = $PSBoundParameters.ContainsKey('SignerThumbprint') -or $PSBoundParameters.ContainsKey('TimestampUrl') -or $PSBoundParameters.ContainsKey('SignToolPath')
+if ($signRequested) {
+    if (-not $SignerThumbprint -or -not $TimestampUrl) { throw 'Signing requires both SignerThumbprint and TimestampUrl.' }
+    $signTool = if ($SignToolPath) { (Get-Item -LiteralPath $SignToolPath).FullName } else { (Get-Command signtool.exe -CommandType Application -ErrorAction Stop).Source }
+}
 $manifest = Get-Content -Raw -LiteralPath $manifestPath | ConvertFrom-Json
 if ($OutputName -notmatch '^[a-zA-Z0-9_.-]+\.exe$') { throw 'OutputName must be an exe basename' }
 $versionMatch = [regex]::Match([string]$manifest.version, '^(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)(?:[-+].*)?$')
@@ -53,6 +63,13 @@ try {
   $helperVersion = '{0}.{1}.{2}' -f $builtVersion.Major, $builtVersion.Minor, $builtVersion.Build
   if ($helperVersion -ne ('{0}.{1}.{2}' -f $versionMatch.Groups['major'].Value, $versionMatch.Groups['minor'].Value, $versionMatch.Groups['patch'].Value)) {
     throw "Compiled Helper version $helperVersion does not match package version $pluginVersion"
+  }
+  if ($signRequested) {
+    & $signTool sign /sha1 $SignerThumbprint /s My /fd SHA256 /tr $TimestampUrl /td SHA256 $stagedExe
+    if ($LASTEXITCODE -ne 0) { throw ('Helper signing failed: ' + $LASTEXITCODE) }
+    & $signTool verify /pa /all /tw $stagedExe
+    if ($LASTEXITCODE -ne 0) { throw ('Helper signature verification failed: ' + $LASTEXITCODE) }
+    & (Join-Path $PSScriptRoot 'verify-helper-signature.ps1') -Path $stagedExe -SignerThumbprint $SignerThumbprint
   }
   $hash = [System.BitConverter]::ToString([System.Security.Cryptography.SHA256]::Create().ComputeHash([IO.File]::ReadAllBytes($stagedExe))).Replace('-','')
   $size = (Get-Item -LiteralPath $stagedExe).Length

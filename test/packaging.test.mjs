@@ -34,7 +34,7 @@ function fixture(t) {
     cpSync(join(project, relative), target);
   }
   mkdirSync(join(root, 'scripts'));
-  for (const script of ['pack.ps1', 'pack-support.mjs']) cpSync(join(project, 'scripts', script), join(root, 'scripts', script));
+  for (const script of ['pack.ps1', 'pack-support.mjs', 'verify-helper-signature.ps1']) cpSync(join(project, 'scripts', script), join(root, 'scripts', script));
 
   // A synthetic PE/CLR header tests verification without building or running a helper.
   const binary = Buffer.alloc(512);
@@ -162,7 +162,7 @@ test('PowerShell produces byte-identical verified ZIPs and cleans its staging', 
   const { root, manifest } = fixture(t);
   const zip = join(root, 'dist', `${manifest.name}-${manifest.version}.zip`);
   const script = join(root, 'scripts', 'pack.ps1');
-  const pack = () => spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script], {
+  const pack = (...args) => spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, ...args], {
     cwd: root, encoding: 'utf8', timeout: 20000,
   });
   const first = pack();
@@ -172,6 +172,12 @@ test('PowerShell produces byte-identical verified ZIPs and cleans its staging', 
   utimesSync(join(root, manifestPath), new Date('2024-01-01Z'), new Date('2024-01-01Z'));
   const second = pack();
   assert.equal(second.status, 0, second.stderr || second.stdout || second.error?.message);
+  assert.deepEqual(readFileSync(zip), original);
+  assert.deepEqual(readdirSync(dirname(zip)), [`${manifest.name}-${manifest.version}.zip`]);
+
+  const unsigned = pack('-RequireSignerThumbprint', 'A'.repeat(40));
+  assert.notEqual(unsigned.status, 0);
+  assert.match(unsigned.stderr, /Helper Authenticode validation failed:/);
   assert.deepEqual(readFileSync(zip), original);
   assert.deepEqual(readdirSync(dirname(zip)), [`${manifest.name}-${manifest.version}.zip`]);
 

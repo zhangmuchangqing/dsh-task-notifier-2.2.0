@@ -363,7 +363,7 @@ namespace DshNotify
             return true;
         }
 
-        private static string ProcessSid(uint pid)
+        internal static string ProcessSid(uint pid)
         {
             IntPtr process = OpenProcess(0x1000 /* PROCESS_QUERY_LIMITED_INFORMATION */, false, pid);
             if (process == IntPtr.Zero) return null;
@@ -408,7 +408,7 @@ namespace DshNotify
             return result;
         }
 
-        private static Dictionary<uint, uint> Snapshot()
+        internal static Dictionary<uint, uint> Snapshot()
         {
             Dictionary<uint, uint> map = new Dictionary<uint, uint>();
             IntPtr snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);

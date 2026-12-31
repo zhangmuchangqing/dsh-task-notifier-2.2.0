@@ -9,6 +9,19 @@ import { HelperSupervisor, SupervisorError, HELPER_METADATA_FILE, HELPER_PROTOCO
 import { PipeClient, PIPE_PROTOCOL } from './pipe-client.js';
 import { assertIpcRoot, defaultIpcBases, IpcRootError } from './ipc-root.js';
 const pluginDir = dirname(dirname(fileURLToPath(import.meta.url)));
+
+// Only the packaged Windows Desktop backend can nominate its own parent.
+// The Helper independently checks this process in its OS ancestry before using it.
+export function desktopHostPid({platform = process.platform, argv = process.argv, exe = process.execPath,
+  profileContext, pid = process.pid} = {}) {
+  if (platform !== 'win32' || profileContext?.name !== 'desktop' || !Number.isSafeInteger(pid) || pid <= 0
+    || !argv[1] || !argv[2] || !argv[3] || !profileContext?.dir || !profileContext?.installAnchor) return 0;
+  const runtime = join(dirname(exe), 'resources', 'app.asar', 'dsh');
+  const entry = join(runtime, 'node_modules', '@deepseek-ai', 'dsh-desktop-host', 'lib', 'index.js');
+  const anchor = join(runtime, 'node_modules', '@deepseek-ai', 'dsh', 'package.json');
+  return canonical(argv[1]) === canonical(entry) && canonical(argv[2]) === canonical(runtime)
+    && canonical(argv[3]) === canonical(profileContext.dir) && canonical(profileContext.installAnchor) === canonical(anchor) ? pid : 0;
+}
 export const HOST_EXE = process.platform === 'win32'
   ? join(process.env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local'), 'DSH', 'task-notifier', 'bin', 'dsh-notifier-host.exe')
   : join(pluginDir, 'bin', 'dsh-notifier-host.exe');
@@ -143,6 +156,7 @@ export class HostLink {
     // A managed owner is the only way to prove the Helper range exited. When the
     // deployment requires it, a raw default spawn is refused before any process starts.
     this.requireManagedProcess = requireManagedProcess === true;
+    this.profileContext = options.profileContext;
     this.hasManagedLauncher = options.spawnProcess !== undefined;
     if (!Number.isSafeInteger(protocolMin) || !Number.isSafeInteger(protocolMax) || protocolMin < 1 || protocolMin > protocolMax) {
       throw new SupervisorError('HELPER_PROTOCOL_RANGE_INVALID', 'HostLink protocol range is invalid', { protocolMin, protocolMax });
@@ -376,6 +390,8 @@ export class HostLink {
       // enabled the Helper ignores the file directory; otherwise the Helper must be
       // told to accept it, because it defaults to refusing unauthenticated control.
       const args = [this.root];
+      const desktopOwner = this.requireManagedProcess ? desktopHostPid({ profileContext: this.profileContext }) : 0;
+      if (desktopOwner) args.push('--desktop-host-pid', String(desktopOwner));
       if (!this.pipeControlEnabled()) args.push('--allow-file-control');
         child = this.spawnProcess(executable, args, { stdio: 'ignore', windowsHide: true, detached: false });
         this.child = child;

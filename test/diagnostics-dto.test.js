@@ -29,7 +29,7 @@ test('runtime-shaped diagnostics survive the status DTO with paths dropped', asy
       lifecycle: 'running',
       generation: '0f1e2d3c-4b5a-6987-8899-aabbccddeeff',
       unknownActions: 2,
-      helper: { status: 'prepared', helperVersion: '2.2.0', protocolVersion: 3,
+      helper: { status: 'prepared', helperVersion: '2.2.0', protocolVersion: 4,
         active: { helperVersion: '2.2.0', path: 'C:\\Users\\x\\versions\\v2.2.0-ABC\\dsh-notifier-host.exe' },
         installRoot: 'C:\\Users\\x\\versions' },
     },
@@ -39,7 +39,7 @@ test('runtime-shaped diagnostics survive the status DTO with paths dropped', asy
     lifecycle: 'running',
     generation: '0f1e2d3c-4b5a-6987-8899-aabbccddeeff',
     unknownActions: 2,
-    helper: { status: 'prepared', helperVersion: '2.2.0', protocolVersion: 3, activeVersion: '2.2.0' },
+    helper: { status: 'prepared', helperVersion: '2.2.0', protocolVersion: 4, activeVersion: '2.2.0' },
   });
   const wire = JSON.stringify(status);
   assert.doesNotMatch(wire, /C:\\\\Users|versions|installRoot|active.*path/i);
@@ -87,7 +87,7 @@ test('the real runtime getStatus feeds diagnostics through the bridge', async t 
     root: join(dir, 'runtime'), configure() {}, readState: () => state, readVerifiedState: () => state,
     async ready() { return state; }, async show() { return { shown: true, id: 'x', shownAt: Date.now(), instance: state.instance }; },
     control() { return true; }, drainEvents() { return []; }, ackEvent() { return true; }, ackReceipt() { return true; },
-    lifecycleState: () => 'running', status: () => ({ status: 'prepared', helperVersion: '2.2.0', protocolVersion: 3, active: null, installRoot: 'C:\\drop-me' }),
+    lifecycleState: () => 'running', status: () => ({ status: 'prepared', helperVersion: '2.2.0', protocolVersion: 4, active: null, installRoot: 'C:\\drop-me' }),
     async dispose() {},
   };
   const listeners = new Map();

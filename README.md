@@ -1,14 +1,14 @@
-# 通知提醒 / DSH Task Notifier 2.2.1
+# 通知提醒 / DSH Task Notifier 2.2.2-rc.1
 
 Windows Desktop 通知插件，提供三种通知事件：`chat.completed`（回复已结束）、`chat.failed`（运行失败）、`task.confirmationRequired`（仍待确认的审批）。回复已结束不证明整个任务目标或待办均已完成；点击不会自动审批或重跑任务。看板事件没有生产适配器，配置中保留的 task 开关用于兼容，不表示看板通知已实现。
 
-本目录对应 **2.2.1 发布版本**。设置页使用 DSH 原生卡片、开关、分段控件与语义令牌，Windows 通知卡片使用对应的原生视觉层次；协议 4、安全配置写入、审批和动作生命周期保持不变。下文区分源码契约、局部验证和仍待最终验收的能力；最终版本、源码指纹、Helper SHA-256、环境和测试结果由集成报告记录。
+本目录是 **2.2.2-rc.1 本地候选**，不是已经公开发布的 2.2.1。设置页使用 DSH 原生卡片、开关、分段控件与语义令牌；本候选恢复受支持的 Windows Desktop 原生卡片跳转，并修复通知回执竞争。实际窗口唤醒与会话加载需要在目标 Desktop 上验证。
 
 ## 使用与默认行为
 
 在隔离安装并启用后，在「设置 → 通知提醒」调整偏好。默认 `always`（始终提醒）、`wood`（合成轻木音）、成功 8 秒、失败 25 秒、待确认 0 毫秒（保持）、最多 3 张。可显式选择 background；精确托盘状态仍未验证，tray-only 在界面禁用，最小化不等于托盘。
 
-卡片不主动抢焦点；悬停可暂停倒计时，同来源卡片可更新内容，保持卡片在满栈时受保护。勿扰与聚焦规则控制声音，不将静音推断成未显示。音量由 Windows 管理。声音可选择 wood、semantic（经典电子）、system 或 none。
+使用者送出提问时不会额外弹出通知。通知在本轮回复结束（或运行失败）后触发；需要人工处理的审批可在本轮结束前提醒。卡片不主动抢焦点；悬停可暂停倒计时，同来源卡片可更新内容，保持卡片在满栈时受保护。勿扰与聚焦规则控制声音，不将静音推断成未显示。音量由 Windows 管理。声音可选择 wood、semantic（经典电子）、system 或 none。
 
 设置页分为「常规设置」「通知事件」「提示音」以及可展开的高级选项、测试和历史。五项事件偏好均可编辑，其中任务完成和任务失败仅保存兼容偏好，不会触发看板通知。输入显示有效范围；无效草稿与测试通知回执可同时查看。主题跟随系统时，单独的主题选择不可编辑。
 
@@ -17,7 +17,7 @@ Windows Desktop 通知插件，提供三种通知事件：`chat.completed`（回
 <!-- docs-contract:start -->
 ```json
 {
-  "version": "2.2.1",
+  "version": "2.2.2-rc.1",
   "defaults": {
     "trigger": { "mode": "always" },
     "appearance": { "width": 380, "opacity": 0.97, "position": "bottom-right", "followTheme": true },
@@ -40,7 +40,7 @@ Windows Desktop 通知插件，提供三种通知事件：`chat.completed`（回
 
 新记录以 created 开始；queued 需要成功写入 Queue 的证据。shown 需要匹配通知、Native 实例与真实绘制回执。进程启动、就绪、入队或窗口存在都不能代替 paint。关闭后保留已验证绘制事实；卡片显示不证明用户看见或读过。
 
-`app-woken` 与 `navigation-submitted` 是为本协议定义的回执状态。**当前版本没有可信的 Profile-窗口绑定来源，因此原生卡片不提供点击打开/导航入口**：open 按钮在无可信绑定时禁用（`OpenAvailable` 门控），点击卡片不会发出导航请求，也不会伪造已唤醒事实。会话跳转请使用设置页通知历史中的「打开会话」（直接调用官方 `uiWorkspace.openSession`，不经过原生窗口信任）。若未来平台提供可信绑定，原生入口将随同一门控自动恢复。本版不报告 CONTENT_LOADED；结果未知一律返回 submission-unknown，不会伪造会话加载成功。
+`app-woken` 和 `navigation-submitted` 是两种不同的回执。对于受支持的 Windows DSH Desktop，插件只在受管启动时传入当前 Desktop Host 的身份；Helper 验证进程祖先、进程创建时间、Windows 会话、用户 SID 和可执行文件路径，只从该 Host 的 Electron 父进程中选唯一的主窗口。点击时重新验证，不用配置文件里的 PID 或系统链接来唤醒。窗口恢复并进入前台后，由同一 Host 的 Desktop 客户端调用 `uiWorkspace.openSession` 打开关联会话。没有可信归属或无窗口时，不猜测、不寻找其他实例；仍可从 **DSH → 设置 → 通知提醒 → 通知历史 → 打开会话** 进入。本版不报告 CONTENT_LOADED；结果未知一律返回 submission-unknown，不把提交请求写成内容加载成功。
 
 Protocol 3 的点击以 `attemptId`、实例和统一 deadline 关联。导航先 offer，再 claim，未 claim 的 offer 可释放/过期重派；claim 是不可逆提交栅栏，丢失响应会成为 `submission-unknown`，不自动重派以免重复导航。Client 的 Desktop 能力检查不是对同一 owner 内所有调用者的强身份认证。
 
@@ -64,18 +64,20 @@ Supervisor 以包内 metadata 为信任起点，核对 SHA-256、字节数、PE/
 
 本地候选验证必须使用候选 EXE、metadata 和独立的 Supervisor/IPC/data 根；显式测试路径可以绕过生产默认 Supervisor，所以 raw-spawn 测试成功不代表生产受管启动链已通过。版本化安装、锁定、磁盘满、安装中断和新版本失败后的恢复需要对应故障注入，不能从文件复制成功推断通过。
 
-持久数据默认位于 `DSH_HOME/task-notifier/<profile-hash>`；IPC 默认位于 `DSH_HOME/task-notifier/<profile-hash>/ipc/<profile-hash>/protocol-3`，可用 `DSH_NOTIFIER_DATA_DIR` / `DSH_NOTIFIER_RUNTIME_DIR` 隔离。
+持久数据默认位于 `DSH_HOME/task-notifier/<profile-hash>`；文件通道 IPC 默认位于 `DSH_HOME/task-notifier/<profile-hash>/ipc/<profile-hash>/protocol-3`（这是历史文件通道目录名，不代表 Helper 控制协议版本；当前 Helper/Named Pipe 协议为 4），可用 `DSH_NOTIFIER_DATA_DIR` / `DSH_NOTIFIER_RUNTIME_DIR` 隔离。
 
 **安全模型（不要高估）：** 这里的“IPC”是同一用户共享目录中的小型 KV 文件投递，**不是** Named Pipe 或套接字，**没有对端身份认证**。实例 ID、卡片 ID、尝试 ID 只用于**关联**（防串线和重复执行），不能当作凭据：任何能写该目录的进程都能写这些文件。启动时会校验 IPC 根不是重解析点、规范化路径稳定、位于允许的基目录内，并在诊断中如实报告 ACL 依据（用户私有位置或未验证）。这不构成跨用户隔离的证明，也不应存放额外会话正文。
 ## 版本兼容与安装
 
-公开发布页提供 `dsh-task-notifier-2.2.1.zip`。下载后完整解压到长期保留的独立目录，在 DSH **插件 → 添加插件 → 本地目录** 中选择直接包含 `package.json` 的文件夹并启用。ZIP 内的 Helper 未做 Authenticode 签名；安装前应核对发布页的 SHA-256，Windows 可能显示未知发布者提示。
+本候选的 `engines.dsh` 已覆盖 DSH `0.2.2-rc.3` 至 `<0.3.0`、`0.3.0-rc.3` 至 `<0.4.0`，以及 `0.4.0-rc.1` 至 `<0.5.0`；运行中的 DSH `0.4.0-rc.1` 可通过兼容门。协议 4 与旧协议 3 仍不兼容，升级必须先卸载旧版本后全新安装。
 
-本版本使用 **协议 4**（Named Pipe 控制通道），与旧版本使用的协议 3 **不兼容**。不支持从 protocol 3 直接升级。
+公开发布页提供 `dsh-task-notifier-2.2.2-rc.1.zip`。下载后完整解压到长期保留的独立目录，在 DSH **插件 → 添加插件 → 本地目录** 中选择直接包含 `package.json` 的文件夹并启用。ZIP 内的 Helper 未做 Authenticode 签名；安装前应核对发布页的 SHA-256，Windows 可能显示未知发布者提示。
+
+本版本使用 **协议 4**（Helper/Named Pipe 控制协议；Named Pipe 控制面需显式启用 `DSH_NOTIFIER_PIPE_CONTROL=1`），与旧版本使用的协议 3 **不兼容**。未启用 Named Pipe 时，默认仍使用历史文件控制通道，不能将其视为对端认证通道。
 
 **不要直接覆盖安装。** 应先卸载旧版本，确认旧 Helper 进程已退出，再全新安装本版本。
 
-安装 2.2.1 后，以下用户数据将自动保留（位于 `DSH_HOME/task-notifier/` 目录，不随协议变更）：
+安装 2.2.2-rc.1 后，以下用户数据将自动保留（位于 `DSH_HOME/task-notifier/` 目录，不随协议变更）：
 
 - 通知历史（`notifications-v2.jsonl`）
 - 静音配置（DSH 配置文件）
@@ -88,7 +90,7 @@ Supervisor 以包内 metadata 为信任起点，核对 SHA-256、字节数、PE/
 - JS 日志按约 256 KiB 轮转至一个 previous；写失败以内存诊断保留。状态 API 当前只投影有限状态，不等于完整诊断中心。
 - 当前轻量维护仅轮扫已知目录、清理至少 24 小时的特定 .tmp-* 残留，每次有扫描预算。它不删除活动 KV、WAV、历史或 Helper。
 - 原生诊断日志按 256 KiB 轮转。拒绝项按数量、总字节和年龄清扫。回执和事件保留至少 30 秒供活动交付结算，随后按配额和年龄清扫。锁定项会在后续清扫重试。旧 Helper 版本留待确认所有使用方退出后维护。
-- 窗口识别模糊时拒绝猜测；托盘、系统勿扰范围、主显示器之外的布局、混合 DPI、睡眠恢复仍需真实桌面验收。原生卡片点击打开因无可信 Profile-窗口绑定而禁用（见「显示、唤醒与导航」）；设置页历史的「打开会话」是当前唯一会话导航入口。Windows 之外不提供相同原生能力。
+- 窗口识别模糊时拒绝猜测；托盘、系统勿扰范围、主显示器之外的布局、混合 DPI、睡眠恢复仍需真实桌面验收。原生卡片在未建立 Desktop 进程归属时禁用窗口操作；此时请从通知历史打开会话（见「显示、唤醒与导航」）。Windows 之外不提供相同原生能力。
 
 ## 音频与许可证
 

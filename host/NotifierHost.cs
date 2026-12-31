@@ -273,6 +273,7 @@ namespace DshNotify
         private Label metaLabel;
         private Label badgeLabel;
         private Button openBtn;
+        private Label openHint;
         private Button muteBtn;
         private Button closeBtn;
 
@@ -311,6 +312,7 @@ namespace DshNotify
             openBtn.Enabled = host.OpenAvailable;
             openBtn.Click += delegate { if (host.OpenAvailable) host.RaiseOpen(this); };
             Controls.Add(openBtn);
+            openHint = CardLabel("请在 DSH 通知历史中打开会话", 12, FontStyle.Regular);
 
             muteBtn = ActionButton("静音", s);
             muteBtn.Enabled = SessionId.Length > 0;
@@ -373,8 +375,15 @@ namespace DshNotify
             muteBtn.BackColor = Theme.Chip; muteBtn.ForeColor = Theme.Text;
             openBtn.Text = pendingAction == "open" ? "正在打开…" : host.NavigationSupported && SessionId.Length > 0 ? "查看会话" : "打开 DSH";
             muteBtn.Text = pendingAction == "mute" ? "保存中…" : muted ? "已静音" : "静音";
+            openBtn.Visible = host.OpenAvailable;
             openBtn.Enabled = host.OpenAvailable && pendingAction.Length == 0;
             muteBtn.Enabled = !muted && SessionId.Length > 0 && pendingAction.Length == 0;
+            openHint.Visible = host.ClickToOpen && !host.OpenAvailable && SessionId.Length > 0;
+            openHint.ForeColor = Theme.Secondary;
+            openHint.SetBounds(left, y, inner, (int)(20 * s));
+            if (host.ClickToOpen && !host.OpenAvailable && SessionId.Length > 0) y += (int)(24 * s);
+            openBtn.Top = muteBtn.Top = y;
+            if (!host.OpenAvailable) muteBtn.Left = right - muteBtn.Width;
             Cursor = host.OpenAvailable ? Cursors.Hand : Cursors.Default;
             Height = y + openBtn.Height + (int)(13 * s);
             openBtn.BackColor = openBtn.Enabled ? Theme.Text : Theme.Chip;
@@ -1560,7 +1569,14 @@ namespace DshNotify
             // file channel is unauthenticated by construction, so it is only honoured
             // when a caller explicitly opts in (isolated tests / diagnostics).
             Program.AllowFileControl = false;
-            for (int i = 0; i < args.Length; i++) if (args[i] == "--allow-file-control") Program.AllowFileControl = true;
+            uint desktopHostPid = 0;
+            for (int i = 1; i < args.Length; i++)
+            {
+                if (args[i] == "--allow-file-control") Program.AllowFileControl = true;
+                else if (args[i] == "--desktop-host-pid" && i + 1 < args.Length)
+                    UInt32.TryParse(args[++i], out desktopHostPid);
+            }
+            DshWindow.BindDesktopHost(desktopHostPid);
 
 
             Application.EnableVisualStyles();
